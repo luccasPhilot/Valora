@@ -154,6 +154,12 @@ Os scripts ficam em `infra/scripts/`:
 - `weekly-backup.sh`: o que o cron chama no domingo. Faz o backup `weekly`, roda o `restore-check.sh` (só se o backup deu certo) e avisa o healthchecks.io do resultado.
 - `disk-check.sh`: confere o uso de `/` e do `BACKUP_DIR` e avisa o healthchecks.io.
 
+Antes de instalar o cron, crie o arquivo de log e dê a ele o seu usuário. O `/var/log` é do root: sem este passo o shell não consegue abrir o redirecionamento `>>` e o cron **nunca roda o script**, sem erro e sem nenhum ping, e os checks do healthchecks.io ficam sempre `down`.
+
+```bash
+sudo touch /var/log/valora-backup.log && sudo chown "$USER" /var/log/valora-backup.log
+```
+
 Instale no `crontab -e`. O cron não expande `~`: use o caminho completo da sua home.
 
 ```
@@ -216,6 +222,7 @@ O servidor avisa o [healthchecks.io](https://healthchecks.io) do resultado de tr
 **Configurar:** crie os três checks no healthchecks.io no fuso `America/Sao_Paulo`, com o cron da tabela (tolerância de 2 h para o backup e 1 h para os outros), copie a URL de ping de cada um para o `infra/.env` e reinicie o backend (`docker compose -f ~/Valora/infra/compose.yml up -d backend`) para ele ler a URL nova.
 
 **Quando chegar um aviso:**
+- **Backup ou disco "down" sem nenhum log novo:** o cron não chegou a rodar o script. Confira se o `/var/log/valora-backup.log` existe e pertence ao seu usuário (veja [acima](#backup)) e se o `crontab -l` tem as duas linhas.
 - **Backup:** veja o fim do `/var/log/valora-backup.log`. Se o restore-check divergiu, rode `backup.sh manual && restore-check.sh` para conferir de novo.
 - **Sincronização:** abra a tela Contas no app para ver qual banco falhou.
 - **Disco:** veja o que cresceu (`du -sh /var/lib/docker /mnt/hdd/valora`) e libere espaço antes que o PostgreSQL pare.
