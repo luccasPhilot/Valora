@@ -74,6 +74,21 @@ export async function insertCategoryOfKind(
   return category.id;
 }
 
+/** A categoria padrão "Pagamento de fatura", que o seed cria pela `seed_key`. */
+export async function insertCardPaymentCategory(db: Db): Promise<string> {
+  const [category] = await db
+    .insert(categories)
+    .values({
+      seedKey: 'credit_card_payment',
+      name: 'Pagamento de fatura',
+      kind: 'transfer',
+      icon: 'credit-card',
+    })
+    .returning({ id: categories.id });
+  if (!category) throw new Error('Fixture: categoria de pagamento não foi criada');
+  return category.id;
+}
+
 type TransactionOverrides = Partial<typeof transactions.$inferInsert>;
 
 export function transactionValues(

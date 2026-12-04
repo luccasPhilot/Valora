@@ -1,4 +1,5 @@
 import { addMonthsKeepingDay, todayInSaoPaulo } from '../../shared/dates.js';
+import { applyCardPayments, oldestClosingDate } from './bill-payments.js';
 import { type BillView, fallbackCurrentBill, selectBills } from './bill-selection.js';
 import type {
   CardBill,
@@ -43,11 +44,10 @@ export class CreditCardBillsService {
     const cards = await this.deps.repository.findVisibleCards();
     const accountIds = cards.map((card) => card.id);
     const lookbackStart = addMonthsKeepingDay(today, -INSTALLMENT_LOOKBACK_MONTHS);
-    const [bills, installments] = await Promise.all([
-      this.deps.repository.findBills(accountIds),
+    const [billsByCard, installments] = await Promise.all([
+      this.findBillsByCard(accountIds),
       this.deps.repository.findInstallments(accountIds, lookbackStart),
     ]);
-    const billsByCard = groupByAccount(bills);
     const installmentsByCard = groupByAccount(installments);
     return cards.map((card) =>
       this.buildCard(card, {
@@ -55,6 +55,21 @@ export class CreditCardBillsService {
         installments: installmentsByCard.get(card.id) ?? [],
         today,
       }),
+    );
+  }
+
+  /** As faturas de cada cartão, com o valor pago já considerando o extrato dele. */
+  private async findBillsByCard(accountIds: readonly string[]): Promise<Map<string, CardBill[]>> {
+    const bills = await this.deps.repository.findBills(accountIds);
+    const afterDate = oldestClosingDate(bills);
+    const payments =
+      afterDate === null ? [] : await this.deps.repository.findPayments(accountIds, afterDate);
+    const paymentsByCard = groupByAccount(payments);
+    return new Map(
+      [...groupByAccount(bills)].map(([accountId, cardBills]) => [
+        accountId,
+        applyCardPayments(cardBills, paymentsByCard.get(accountId) ?? []),
+      ]),
     );
   }
 

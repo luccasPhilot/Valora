@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { creditCardBills, transactions } from '../../src/db/schema.js';
 import { buildTestApp, type TestApp } from '../helpers/test-app.js';
-import { insertAccountWith, insertConnection, transactionValues } from './fixtures.js';
+import {
+  insertAccountWith,
+  insertCardPaymentCategory,
+  insertCategoryOfKind,
+  insertConnection,
+  transactionValues,
+} from './fixtures.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
 
 // 05/11/2026, meio-dia em São Paulo.
@@ -50,6 +56,139 @@ async function insertBill(
     ...overrides,
   });
 }
+
+// Fatura de 10/10 já vencida: o conector não informou pagamento nenhum.
+async function insertUnreportedBill(accountId: string) {
+  await insertBill(accountId, '2026-10-10', { closingDate: '2026-10-03' });
+}
+
+async function insertStatementEntry(
+  accountId: string,
+  overrides: Partial<typeof transactions.$inferInsert> = {},
+) {
+  const categoryId = await insertCardPaymentCategory(database.db);
+  await database.db.insert(transactions).values(
+    transactionValues(accountId, {
+      date: '2026-10-10',
+      amountCents: 100000,
+      status: 'pending',
+      categoryId,
+      ...overrides,
+    }),
+  );
+}
+
+async function getCurrentBill(accountId: string) {
+  const { items } = await getBills();
+  return items.find((card: { accountId: string }) => card.accountId === accountId).currentBill;
+}
+
+describe('GET /api/v1/credit-card-bills paid on the card statement', () => {
+  it('should_show_the_open_bill_when_the_latest_one_was_paid_only_on_the_statement', async () => {
+    // Arrange
+    const accountId = await insertCard({ balanceCents: 250000 });
+    await insertUnreportedBill(accountId);
+    await insertStatementEntry(accountId);
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill).toMatchObject({
+      id: null,
+      totalCents: 250000,
+      dueDate: '2026-11-10',
+      isEstimatedDueDate: true,
+      status: 'open',
+    });
+  });
+
+  it('should_keep_the_stored_paid_value_when_the_statement_pays_the_bill', async () => {
+    // Arrange
+    const accountId = await insertCard();
+    await insertUnreportedBill(accountId);
+    await insertStatementEntry(accountId);
+    // Act
+    await getBills();
+    // Assert
+    const [stored] = await database.db.select().from(creditCardBills);
+    expect(stored?.paidCents).toBe(0);
+  });
+
+  it('should_report_the_partial_value_when_the_statement_covers_part_of_the_bill', async () => {
+    // Arrange
+    const accountId = await insertCard();
+    await insertUnreportedBill(accountId);
+    await insertStatementEntry(accountId, { amountCents: 30000 });
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill).toMatchObject({ paidCents: 30000, status: 'overdue' });
+  });
+
+  it('should_count_the_payment_when_it_was_entered_by_hand_on_the_card', async () => {
+    // Arrange
+    const accountId = await insertCard();
+    await insertUnreportedBill(accountId);
+    await insertStatementEntry(accountId, { source: 'manual', status: 'posted' });
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill.status).toBe('paid');
+  });
+
+  it('should_not_subtract_a_negative_entry_when_it_is_in_the_payment_category', async () => {
+    // Arrange: só as entradas contam; uma saída na mesma categoria não abate o pagamento.
+    const accountId = await insertCard();
+    await insertUnreportedBill(accountId);
+    const categoryId = await insertCardPaymentCategory(database.db);
+    const entry = { date: '2026-10-10', categoryId };
+    await database.db
+      .insert(transactions)
+      .values([
+        transactionValues(accountId, { ...entry, amountCents: 100000 }),
+        transactionValues(accountId, { ...entry, amountCents: -100000 }),
+      ]);
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill.status).toBe('paid');
+  });
+
+  it('should_keep_the_bill_overdue_when_the_card_entry_is_in_another_category', async () => {
+    // Arrange
+    const accountId = await insertCard();
+    await insertUnreportedBill(accountId);
+    const refundCategoryId = await insertCategoryOfKind(database.db, 'income', 'Reembolsos');
+    await insertStatementEntry(accountId, { categoryId: refundCategoryId });
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill.status).toBe('overdue');
+  });
+
+  it('should_keep_the_bill_overdue_when_the_payment_is_on_another_card', async () => {
+    // Arrange
+    const accountId = await insertCard();
+    const otherCardId = await insertCard({ name: 'Cartão Master' });
+    await insertUnreportedBill(accountId);
+    await insertStatementEntry(otherCardId);
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill.status).toBe('overdue');
+  });
+
+  it('should_keep_the_bill_overdue_when_only_the_checking_account_shows_the_payment', async () => {
+    // Arrange
+    const accountId = await insertCard();
+    const checkingId = await insertAccountWith(database.db, { type: 'checking' });
+    await insertUnreportedBill(accountId);
+    await insertStatementEntry(checkingId, { amountCents: -100000 });
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill.status).toBe('overdue');
+  });
+});
 
 describe('GET /api/v1/credit-card-bills', () => {
   it('should_return_current_and_upcoming_bills_when_the_card_has_three_bills', async () => {
