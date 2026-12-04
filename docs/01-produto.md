@@ -144,6 +144,7 @@ Responde "como vou chegar ao fim do mês?" com uma conta que dá para conferir �
 - **Saldo de hoje** é o saldo total de Contas (a mesma definição do Início).
 - **Só entra o que ainda vai acontecer.** Previsões realizadas já estão no saldo e as puladas não vão acontecer; as duas ficam de fora.
 - **Faturas, não parcelas.** Entra a parte não paga de cada fatura de cartão que vence no mês. A fatura já contém as parcelas do mês, então descontar as duas contaria a mesma saída duas vezes. Cartão oculto não entra, como no saldo.
+- **Quando a fatura está paga.** Vale o maior entre o pagamento que o banco informa na fatura e o que aparece no extrato do próprio cartão: entradas na categoria "Pagamento de fatura", pendentes ou manuais inclusive, do dia seguinte ao fechamento até o fechamento seguinte. Há bancos que não informam o pagamento na fatura. Se um pagamento chegar com outra categoria, trocar a categoria em Transações resolve.
 - **Atrasado entra hoje.** Previsão pendente com data passada e fatura vencida e não paga são descontadas hoje, e a tela marca "Atrasada" para você resolver. Esconder um gasto provável seria pior do que mostrá-lo.
 - **Saídas primeiro.** No mesmo dia, as saídas vêm antes das entradas, para o ponto mais baixo não ser otimista.
 - **Cartão sem vencimento** (o banco não informou e não há como estimar) não entra na conta, e a tela avisa qual cartão ficou de fora. Vencimento **estimado** entra e vem marcado.

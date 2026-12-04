@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { creditCardBills } from '../../src/db/schema.js';
+import { creditCardBills, transactions } from '../../src/db/schema.js';
 import { buildTestApp, type TestApp } from '../helpers/test-app.js';
-import { insertAccountWith, insertCategoryOfKind, insertConnection } from './fixtures.js';
+import {
+  insertAccountWith,
+  insertCardPaymentCategory,
+  insertCategoryOfKind,
+  insertConnection,
+  transactionValues,
+} from './fixtures.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
 
 // 05/11/2026, meio-dia em São Paulo.
@@ -136,6 +142,29 @@ describe('GET /api/v1/projection', () => {
     const { body } = await getProjection();
     // Assert
     expect(body).toMatchObject({ billsDueCents: 150000, projectedBalanceCents: 350000 });
+  });
+
+  it('should_charge_only_the_open_bill_when_the_overdue_one_was_paid_on_the_statement', async () => {
+    // Arrange
+    await insertCheckingAccount(500000);
+    const cardId = await insertCard({ balanceCents: 250000 });
+    await insertBill(cardId, '2026-10-10', { closingDate: '2026-10-03' });
+    const categoryId = await insertCardPaymentCategory(database.db);
+    await database.db
+      .insert(transactions)
+      .values(transactionValues(cardId, { date: '2026-10-10', amountCents: 200000, categoryId }));
+    // Act
+    const { body } = await getProjection();
+    // Assert
+    expect(body.events).toMatchObject([
+      {
+        type: 'bill',
+        date: '2026-11-10',
+        amountCents: -250000,
+        isOverdue: false,
+        isEstimatedDate: true,
+      },
+    ]);
   });
 
   it('should_skip_the_card_when_it_is_hidden', async () => {

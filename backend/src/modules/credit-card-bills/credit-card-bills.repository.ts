@@ -1,13 +1,22 @@
 import { and, asc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
 
 import type { DbExecutor } from '../../db/database.js';
-import { accounts, connections, creditCardBills, transactions } from '../../db/schema.js';
+import {
+  accounts,
+  categories,
+  connections,
+  creditCardBills,
+  transactions,
+} from '../../db/schema.js';
+import type { DefaultCategoryKey } from '../categories/seed/default-categories.js';
 import { accountIsOfActiveConnection } from '../connections/active-connection.js';
+import type { CardPayment } from './bill-payments.js';
 import type { StoredBill } from './bill-selection.js';
 import type { InstallmentTransaction } from './installment-projection.js';
 
 const DATE_PREFIX_PATTERN = /^\d{4}-\d{2}-\d{2}/;
 const DATE_LENGTH = 10;
+const CARD_PAYMENT_CATEGORY: DefaultCategoryKey = 'credit_card_payment';
 
 export interface CardRecord {
   readonly id: string;
@@ -25,6 +34,10 @@ export interface CardBill extends StoredBill {
 }
 
 export interface CardInstallment extends InstallmentTransaction {
+  readonly accountId: string;
+}
+
+export interface CardStatementPayment extends CardPayment {
   readonly accountId: string;
 }
 
@@ -79,6 +92,30 @@ export class CreditCardBillsRepository {
       .from(creditCardBills)
       .where(inArray(creditCardBills.accountId, accountIds))
       .orderBy(asc(creditCardBills.dueDate));
+  }
+
+  /** Entradas na categoria "Pagamento de fatura" dos cartões, depois de `afterDate`. */
+  async findPayments(
+    accountIds: readonly string[],
+    afterDate: string,
+  ): Promise<CardStatementPayment[]> {
+    if (accountIds.length === 0) return [];
+    return this.db
+      .select({
+        accountId: transactions.accountId,
+        date: transactions.date,
+        amountCents: transactions.amountCents,
+      })
+      .from(transactions)
+      .innerJoin(categories, eq(categories.id, transactions.categoryId))
+      .where(
+        and(
+          inArray(transactions.accountId, accountIds),
+          eq(categories.seedKey, CARD_PAYMENT_CATEGORY),
+          gt(transactions.amountCents, 0),
+          gt(transactions.date, afterDate),
+        ),
+      );
   }
 
   /** Compras parceladas dos cartões desde `fromDate`: só as saídas, que é o que gera parcela futura. */
