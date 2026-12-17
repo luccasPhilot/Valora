@@ -1,5 +1,8 @@
-## ADDED Requirements
+# brand-identity Specification
 
+## Purpose
+Identidade de marca de bancos e estabelecimentos: o catálogo de marcas no backend, o reconhecimento do banco pelo nome da instituição e do estabelecimento pela descrição e pelo `merchant` do Pluggy, os logos guardados no próprio app, o avatar, o selo do banco na transação e onde a cor da marca pode aparecer.
+## Requirements
 ### Requirement: Catálogo de marcas
 O backend MUST ter um catálogo fixo de marcas, no código. Cada marca MUST ter:
 - um `id` único, em minúsculas e kebab-case (`santander`, `mercado-pago`);
@@ -76,7 +79,7 @@ O sistema MUST reconhecer o estabelecimento pela descrição normalizada da tran
 - **THEN** não há marca de estabelecimento, mesmo que a descrição cite uma marca
 
 ### Requirement: Logos guardados no app
-Todo logo MUST ser um arquivo do `frontend`, servido pelo próprio app. A interface MUST NOT carregar imagem de marca de outro endereço. Cada arquivo MUST ter a origem anotada num README junto dos logos: lista de conectores do Pluggy, Simple Icons ou o site oficial da marca. O front MUST ter, para cada marca, o nome, o arquivo do logo e, nos bancos, a cor da marca. Uma marca que a API mandar e o front não conhecer MUST cair no ícone padrão.
+Todo logo MUST ser um arquivo do `frontend`, servido pelo próprio app. A interface MUST NOT carregar imagem de marca de outro endereço. Cada arquivo MUST ter a origem anotada num README junto dos logos: Simple Icons, Wikimedia Commons, site oficial da marca ou monograma próprio. O front MUST ter, para cada marca que tem logo, o nome, o arquivo do logo e, nos bancos, a cor da marca. Uma marca que a API mandar e o front não conhecer (inclusive uma marca do catálogo ainda sem logo) MUST cair no ícone padrão.
 
 #### Scenario: Sem requisição externa
 - **WHEN** a tela de Transações carrega com transações de Spotify e iFood
@@ -114,3 +117,4 @@ A cor de marca MUST aparecer só em dois lugares: dentro do avatar de marca e na
 #### Scenario: Banco sem marca
 - **WHEN** um banco fora do catálogo aparece em Contas
 - **THEN** o card não tem faixa e o ícone é o genérico de banco
+

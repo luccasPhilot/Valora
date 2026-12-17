@@ -30,7 +30,7 @@ Os padrões são expressões regulares aplicadas sobre o texto normalizado pelo 
 - banco casa contra o nome da instituição;
 - estabelecimento casa contra a descrição.
 
-O `merchantBrandId` e o `brandId` da conta são calculados **na leitura**, no service que monta o DTO, sem coluna nova:
+O `merchantBrandId` e o `brandId` da conta são calculados **na leitura**, sem coluna nova. O cálculo fica no mapeamento de linha para registro dos repositórios de contas e de transações (`toRecord`), que só chamam as funções puras do módulo `brands`. A regra continua toda em `brands`. Assim, todo endpoint que devolve conta ou transação recebe os campos, sem repetir a chamada em cada service: lista, detalhe, caixa "Para revisar", Início, lançamento manual e duplicatas. Vantagens de calcular na leitura:
 - melhorar o catálogo vale para o histórico inteiro sem migração e sem esperar a sincronização;
 - o custo é baixo: até ~40 marcas × 50 itens por página.
 
@@ -61,7 +61,7 @@ Como a sincronização já atualiza o nome a cada execução, as conexões exist
 - **Bancos:**
   - os conectados hoje, com o nome que chega do Open Finance e o nome curto do Pluggy: "Banco Santander Pessoa Física" → Santander, "PICPAY INSTITUIÇÃO DE PAGAMENTO S.A" → PicPay, "Banco Sofisa S.A." → Banco Sofisa, "BANCO INTER" → Inter;
   - os comuns do Meu Pluggy (Nubank, Itaú, Bradesco, Banco do Brasil, Caixa, C6, Mercado Pago), para um banco novo já entrar com logo e nome curto. O nome curto de cada um também vem da lista de conectores do Pluggy (decisão 5).
-- **Estabelecimentos:** as marcas conhecidas entre as descrições recorrentes do dump de produção de 04/12/2026 (restaurado em `valora_prod_copy`): Spotify, Apple, Anthropic, Wellhub, Uber, Amazon, TikTok, Shein, Shopee, iFood, Domino's, Copel, Americanas, Renner, Panvel, Droga Raia e Cacau Show.
+- **Estabelecimentos:** as marcas conhecidas entre as descrições recorrentes do dump de produção de 04/12/2026 (restaurado em `valora_prod_copy`): Spotify, Apple, Anthropic, Wellhub, Uber, Amazon, TikTok, Shein, Shopee, iFood, Domino's, Copel, Americanas, Renner, Panvel, Droga Raia, Cacau Show e Netflix.
 - **Formas reais das descrições** que os padrões cobrem: `UBER *UBER *TRIP`, `APPLE.COM/BILL` e `APPLECOMBILL`, `DM *SPOTIFY` e `EBN *SPOTIFY`, `IFD*…` e `IFD …` (com e sem asterisco), `PIX ENVIADO - COPELDIS` e `COPEL-DIS` (Copel colado a outra palavra).
 - **Padrão no começo de palavra, não palavra inteira.** Por causa do "COPELDIS", o padrão de estabelecimento começa no início de uma palavra e pode continuar colado a outra (`\bCOPEL`). Nunca casa no meio de uma palavra. "BB BOULEVARD" continua sem marca porque nenhum estabelecimento tem o padrão `BB`. Os padrões de **banco** continuam com palavra inteira (`\bINTER\b`), para "INTERCEL" não virar Inter.
 - **Prefixos de intermediário não são marca:** `MP *` (Mercado Pago), `EBN *` (EBANX), `PAG*`. Neles, a marca é o que vem depois do prefixo.
@@ -79,8 +79,11 @@ Como a sincronização já atualiza o nome a cada execução, as conexões exist
 O id é o contrato entre os dois lados. Cada lado tem a própria lista, como já acontece com os schemas da API. Um id que o front não conhece cai no ícone padrão. Um teste do front garante que todo id do mapa tem arquivo e que nenhum arquivo está sobrando.
 
 **Origem dos arquivos:**
-- **Bancos:** `name`, `imageUrl` e `primaryColor` da lista de conectores do Pluggy (`fetchConnectors`), lidos **uma vez**, durante a implementação, por um script descartável fora do repositório. Nada no app chama o Pluggy para isso, e os testes continuam sem chamar o Pluggy.
-- **Estabelecimentos:** o caminho SVG do Simple Icons (CC0), montado num SVG próprio com círculo na cor da marca e o desenho em branco. Marca que não estiver no Simple Icons usa o logo do site oficial, baixado uma vez.
+- **Simple Icons (CC0, versão 16.41.0):** o caminho SVG, montado num SVG próprio com círculo na cor da marca e o desenho em branco (PicPay, Nubank, Mercado Pago, Apple, Claude, Uber, TikTok, Shopee, iFood, Spotify e Netflix).
+- **Wikimedia Commons:** marca que não está no Simple Icons. Só o símbolo é recortado do logo e centralizado num círculo, porque o nome escrito por extenso fica ilegível em 40 px (Santander, Inter, Copel, Renner, Amazon e Domino's).
+- **Monograma próprio:** o Banco Sofisa, que não tem logo no Commons ("S" branco sobre a cor do banco).
+- **Sem logo por enquanto:** Americanas, Panvel, Shein, Wellhub, Droga Raia e Cacau Show, que no Commons só têm o nome por extenso ou nada, e os bancos ainda não conectados (Itaú, Bradesco, Banco do Brasil, Caixa e C6). O backend reconhece todas; sem logo no front, cai no ícone padrão.
+- Os arquivos foram montados **uma vez**, durante a implementação, por scripts descartáveis fora do repositório. A lista de conectores do Pluggy não serviu de fonte (ver Open Questions).
 - **Sem dependência npm nova:** copiar ~30 caminhos é menos que instalar o pacote inteiro.
 
 **Alternativas descartadas:**
@@ -137,4 +140,8 @@ Também mudam a linha "Item de transação" da tabela de componentes e a frase "
   - **Traz, em 143 de 965 transações (15%)**, com `name`, `businessName`, `cnpj`, `cnae` e `category`. Exemplos: `businessName` "SPOTIFY BRASIL SERVICOS DE MUSICA LTDA." e "COPEL DISTRIBUICAO S.A.".
   - **Decisão:** o reconhecimento casa contra a descrição **e** o `merchant.name` e o `merchant.businessName` do `raw`, quando existirem. O repositório lê só esses dois campos do `raw` (`raw->'merchant'->>'name'`), nunca o JSON inteiro, e eles não saem na API.
   - Intermediários de pagamento aparecem como `businessName` ("EBANX LTDA", "PAGAR.ME S.A.") e não estão no catálogo: a descrição `EBN *SPOTIFY` com `businessName` EBANX continua casando só com Spotify.
-- **Listar conectores com as credenciais de desenvolvimento** (sandbox) devolve os conectores reais com `imageUrl` e `primaryColor`? Se não, os ícones dos bancos vêm do site oficial, como os de estabelecimento.
+- ~~**Listar conectores com as credenciais de desenvolvimento** devolve os conectores reais?~~ **Respondido em 16/12/2026:**
+  - **Não.** As credenciais do Meu Pluggy só enxergam o conector "MeuPluggy" e os 14 de sandbox. A lista de conectores não serve de fonte.
+  - Os nomes curtos dos bancos seguem o que o Pluggy Passport mostra.
+  - Os logos e as cores dos bancos vêm do Simple Icons ou do site oficial, como os de estabelecimento.
+  - No Simple Icons (versão 16.41.0) existem PicPay, Nubank, Mercado Pago, Spotify, Apple, Anthropic, Claude, Uber, TikTok, Shopee, iFood e Netflix. Os demais vêm do site oficial.

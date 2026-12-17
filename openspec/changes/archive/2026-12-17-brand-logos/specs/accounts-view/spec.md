@@ -30,7 +30,7 @@ A tela de Contas MUST mostrar:
 - as contas e os cartões agrupados por instituição;
 - em cada instituição, o logo do banco (ou o ícone genérico, sem marca), o status da conexão (`Badge`) e a última sincronização;
 - no card de um banco com marca, uma faixa fina no topo na cor do banco (ver `brand-identity`);
-- no cabeçalho de cada instituição, um resumo do que ela tem: contas (correntes e poupanças), cartões e investimentos, cada um com o seu ícone e a quantidade. Um tipo com quantidade zero MUST NOT aparecer. Cada número MUST ter o nome do tipo para leitores de tela ("2 cartões"), não só o ícone.
+- no cabeçalho de cada instituição, um resumo do que ela tem: contas (correntes e poupanças), cartões e investimentos, cada um com o seu ícone e a quantidade. Um tipo com quantidade zero MUST NOT aparecer. Cada número MUST ter o nome do tipo para leitores de tela ("2 cartões"), não só o ícone, e um tooltip com o mesmo texto que abre com o mouse, com o foco do teclado e com o toque.
 
 Contas MUST mostrar nome, final do número e saldo. Cartões MUST mostrar a fatura atual e o limite disponível. Saldo negativo MUST aparecer em `destructive`. A conta "Dinheiro" MUST NOT aparecer na tela. Tocar numa conta MUST abrir um painel com a opção "Ocultar dos totais".
 
