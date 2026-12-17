@@ -56,6 +56,7 @@ export const ACCOUNT = {
   connection: {
     id: '77777777-7777-4777-8777-777777777777',
     institutionName: 'Nubank',
+    brandId: null,
     status: 'ok',
     statusDetail: null,
     lastSyncedAt: '2026-11-04T10:02:00.000Z',
@@ -95,7 +96,8 @@ export function fixture(id: number, overrides: Record<string, unknown>) {
     source: 'open_finance',
     category: null,
     categorySource: 'none',
-    account: { id: ACCOUNT.id, name: ACCOUNT.name, type: ACCOUNT.type },
+    account: { id: ACCOUNT.id, name: ACCOUNT.name, type: ACCOUNT.type, brandId: null },
+    merchantBrandId: null,
     installmentNumber: null,
     installmentTotal: null,
     possibleDuplicateOfId: null,

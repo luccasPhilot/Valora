@@ -67,8 +67,8 @@ export function Component() {
   if (groups.length === 0) return <NoBanksState />;
 
   const selectedAccount = items.find((account) => account.id === selectedAccountId) ?? null;
-  const configuredById = new Map(
-    (connectionsQuery.data ?? []).map((connection) => [connection.id, connection.isConfigured]),
+  const connectionsById = new Map(
+    (connectionsQuery.data ?? []).map((connection) => [connection.id, connection]),
   );
 
   // Trocar ou fechar o painel descarta o erro do último salvamento.
@@ -96,7 +96,8 @@ export function Component() {
         <InstitutionCard
           key={group.connectionId}
           group={group}
-          isConfigured={configuredById.get(group.connectionId) ?? true}
+          isConfigured={connectionsById.get(group.connectionId)?.isConfigured ?? true}
+          investmentsCount={connectionsById.get(group.connectionId)?.investmentsCount ?? 0}
           onSelectAccount={(account) => selectAccount(account.id)}
         />
       ))}

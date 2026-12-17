@@ -7,11 +7,17 @@ import { groupByInstitution } from './account-groups';
 const NUBANK = {
   id: '11111111-1111-4111-8111-111111111111',
   institutionName: 'Nubank',
+  brandId: 'nubank',
   status: 'ok',
   statusDetail: null,
   lastSyncedAt: null,
 } as const;
-const ITAU = { ...NUBANK, id: '22222222-2222-4222-8222-222222222222', institutionName: 'Itaú' };
+const ITAU = {
+  ...NUBANK,
+  id: '22222222-2222-4222-8222-222222222222',
+  institutionName: 'Itaú',
+  brandId: 'itau',
+};
 
 function account(id: string, overrides: Partial<Account> = {}): Account {
   return {

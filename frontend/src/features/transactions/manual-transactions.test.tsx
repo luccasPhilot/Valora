@@ -29,7 +29,12 @@ const FEIRA = fixture(MANUAL_ID_NUMBER, {
   source: 'manual',
   category: { id: GROCERIES.id, name: 'Mercado', icon: 'shopping-cart', kind: 'expense' },
   categorySource: 'user',
-  account: { id: CASH_ACCOUNT.id, name: CASH_ACCOUNT.name, type: CASH_ACCOUNT.type },
+  account: {
+    id: CASH_ACCOUNT.id,
+    name: CASH_ACCOUNT.name,
+    type: CASH_ACCOUNT.type,
+    brandId: null,
+  },
 });
 const FEIRA_ID = String(FEIRA.id);
 const BANK_FEIRA = fixture(BANK_DUPLICATE_ID_NUMBER, {

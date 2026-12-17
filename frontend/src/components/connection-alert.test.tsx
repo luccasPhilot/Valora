@@ -17,6 +17,7 @@ function connection(overrides: Record<string, unknown> = {}) {
     lastSyncedAt: '2026-11-05T10:02:00.000Z',
     isConfigured: true,
     archivedAt: null,
+    investmentsCount: 0,
     accounts: [],
     ...overrides,
   };
@@ -25,6 +26,7 @@ function connection(overrides: Record<string, unknown> = {}) {
 const EXPIRED_ITAU = connection({
   id: '33333333-3333-4333-8333-333333333333',
   institutionName: 'Itaú',
+  brandId: null,
   status: 'consent_expired',
   lastSyncedAt: '2026-11-01T13:00:00.000Z',
 });

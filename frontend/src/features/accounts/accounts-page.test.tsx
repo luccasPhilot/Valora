@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { HideValuesButton } from '@/components/hide-values-button';
 import { HideValuesProvider } from '@/components/hide-values-provider';
+import { BRANDS } from '@/lib/brands/brands';
 
 import { errorResponse, stubRoutes } from '../../../test/helpers/stub-routes';
 import { Component as AccountsPage } from './accounts-page';
@@ -13,6 +14,7 @@ import { Component as AccountsPage } from './accounts-page';
 const NUBANK = {
   id: '11111111-1111-4111-8111-111111111111',
   institutionName: 'Nubank',
+  brandId: null,
   status: 'ok',
   statusDetail: null,
   lastSyncedAt: '2026-11-05T10:02:00.000Z',
@@ -20,6 +22,7 @@ const NUBANK = {
 const ITAU_EXPIRED = {
   id: '22222222-2222-4222-8222-222222222222',
   institutionName: 'Itaú',
+  brandId: null,
   status: 'consent_expired',
   statusDetail: null,
   lastSyncedAt: '2026-11-01T13:00:00.000Z',
@@ -118,6 +121,97 @@ describe('AccountsPage summary', () => {
     // Assert
     const balance = await screen.findByText('−R$ 200,00');
     expect(balance.parentElement).toHaveClass('text-destructive');
+  });
+});
+
+describe('AccountsPage bank holdings', () => {
+  function connectionsWith(investmentsCount: number) {
+    return () =>
+      Response.json({
+        items: [
+          {
+            ...NUBANK,
+            institutionLogoUrl: null,
+            isConfigured: true,
+            archivedAt: null,
+            investmentsCount,
+            accounts: [],
+          },
+        ],
+      });
+  }
+
+  it('should_summarize_accounts_cards_and_investments_of_the_bank', async () => {
+    // Arrange
+    const otherCard = account(5, { name: 'Cartão Platinum', type: 'credit_card' });
+    stubRoutes({
+      'GET /api/v1/accounts': overview([CHECKING, CREDIT_CARD, otherCard]),
+      'GET /api/v1/connections': connectionsWith(5),
+    });
+    // Act
+    renderPage();
+    // Assert
+    const bank = await screen.findByRole('region', { name: 'Nubank' });
+    expect(await within(bank).findByText('5 investimentos')).toBeInTheDocument();
+    expect(within(bank).getByText('1 conta')).toBeInTheDocument();
+    expect(within(bank).getByText('2 cartões')).toBeInTheDocument();
+  });
+
+  it('should_open_the_tooltip_of_a_holding_when_it_is_tapped', async () => {
+    // Arrange
+    stubRoutes({
+      'GET /api/v1/accounts': overview([CHECKING, CREDIT_CARD]),
+      'GET /api/v1/connections': connectionsWith(0),
+    });
+    renderPage();
+    const cards = await screen.findByRole('button', { name: '1 cartão' });
+    // Act
+    await userEvent.pointer({ keys: '[TouchA]', target: cards });
+    // Assert
+    expect(cards).toHaveAttribute('data-state', expect.stringMatching(/open/));
+  });
+
+  it('should_leave_cards_out_of_the_summary_when_the_bank_has_no_card', async () => {
+    // Arrange
+    stubRoutes({
+      'GET /api/v1/accounts': overview([CHECKING, SAVINGS]),
+      'GET /api/v1/connections': connectionsWith(0),
+    });
+    // Act
+    renderPage();
+    // Assert
+    const bank = await screen.findByRole('region', { name: 'Nubank' });
+    expect(within(bank).getByText('2 contas')).toBeInTheDocument();
+    expect(within(bank).queryByText(/cart/)).not.toBeInTheDocument();
+  });
+});
+
+describe('AccountsPage bank brand', () => {
+  it('should_show_the_bank_logo_and_color_stripe_when_the_bank_is_in_the_catalog', async () => {
+    // Arrange
+    const picpay = { ...NUBANK, institutionName: 'PicPay', brandId: 'picpay' };
+    stubRoutes({ 'GET /api/v1/accounts': overview([account(1, { connection: picpay })]) });
+    // Act
+    renderPage();
+    // Assert
+    const bank = await screen.findByRole('region', { name: 'PicPay' });
+    expect({
+      logo: bank.querySelector('img')?.getAttribute('src'),
+      hasStripe: bank.classList.contains('border-t-4'),
+    }).toEqual({ logo: BRANDS['picpay']?.logo, hasStripe: true });
+  });
+
+  it('should_show_the_generic_icon_without_stripe_when_the_bank_has_no_brand', async () => {
+    // Arrange
+    stubRoutes({ 'GET /api/v1/accounts': overview([CHECKING]) });
+    // Act
+    renderPage();
+    // Assert
+    const bank = await screen.findByRole('region', { name: 'Nubank' });
+    expect({
+      hasLogo: bank.querySelector('img') !== null,
+      hasStripe: bank.classList.contains('border-t-4'),
+    }).toEqual({ hasLogo: false, hasStripe: false });
   });
 });
 
