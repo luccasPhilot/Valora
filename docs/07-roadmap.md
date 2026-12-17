@@ -183,3 +183,4 @@ Sem compromisso. Entram no roadmap só se fizerem falta no uso real.
 - Importar extrato OFX de bancos que não estão no Open Finance.
 - Renovação de consentimento facilitada, quando a Resolução Conjunta nº 7 estiver valendo ([consentimento](02-open-finance.md#consentimento)).
 - Tela de login, se um dia o app precisar ficar acessível fora da Tailscale.
+- [x] Widget da tela de bloqueio do iPhone com o contador da caixa "Para revisar" ([guia](../widgets/ios/README.md)).
