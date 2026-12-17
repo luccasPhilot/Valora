@@ -42,7 +42,7 @@ Os [lançamentos manuais](01-produto.md#lançamento-manual) (dinheiro em espéci
 | Parte | Escolha | Por quê |
 |---|---|---|
 | Linguagem | TypeScript (modo `strict`) nas duas pontas | Uma linguagem só para manter |
-| Repositório | Um repositório git com `backend/`, `frontend/` e `infra/` independentes (como no CellCare) | Cada parte se instala, testa e vira imagem sozinha |
+| Repositório | Um repositório git com `backend/`, `frontend/`, `infra/` e `widgets/ios/` independentes (como no CellCare) | Cada parte se instala, testa e vira imagem sozinha; o widget é só um script do Scriptable |
 | Pacotes | npm (vem com o Node) | Nada a instalar, inclusive no Docker |
 | Back-end | Node + Fastify | Leve e rápido; validação por schema nas rotas |
 | Validação | Zod | Toda entrada externa (request e respostas do Pluggy) passa por schema |
@@ -62,7 +62,7 @@ Os [lançamentos manuais](01-produto.md#lançamento-manual) (dinheiro em espéci
 
 ## Estrutura do repositório
 
-Um único repositório git, com três partes independentes, como no CellCare. A raiz não é um projeto Node: só guarda as configurações comuns e a documentação.
+Um único repositório git, com quatro partes independentes, como no CellCare. A raiz não é um projeto Node: só guarda as configurações comuns e a documentação.
 
 ```
 valora/
@@ -102,6 +102,7 @@ valora/
 │   ├── README.md, CLAUDE.md
 │   ├── .env.example
 │   └── scripts/                     backup e conferência da restauração
+├── widgets/ios/                     widget da tela de bloqueio (Scriptable): script, testes e README
 ├── docs/  openspec/  docs/design/
 ├── .editorconfig  .gitattributes  .gitignore  .nvmrc  .prettierrc.json  .prettierignore
 └── CLAUDE.md  README.md
@@ -336,3 +337,4 @@ Uma falha fora da gravação (criar a conexão, gravar o status dela) também fi
 | Notas e etiquetas editáveis também no Open Finance | Decisão do usuário (24/11/2026): contexto é dele, não do banco. O `PATCH` lista exatamente os campos aceitos (`categoryId`, `applyAlways`, `note`, `tagIds`); qualquer outro continua 409. O upsert da sincronização não lista `note` nem as etiquetas, então nunca as toca. Etiqueta é tabela (`tags` + `transaction_tags`), e não `text[]`, para renomear mudar tudo de uma vez e o filtro usar índice; o filtro é um `exists`, que não multiplica linhas nem somas. A busca na nota usa `note_normalized`, gravada em TS como a descrição. Na troca pendente → postada e em "Juntar", a nota e a união das etiquetas vão para a transação que fica |
 | Push com Web Push e chaves VAPID, texto fixo por tipo | O iPhone só recebe notificação de um PWA instalado por Web Push, que passa pelo servidor da Apple. Por isso o conteúdo não tem dado nenhum: título "Valora" e um texto fixo por tipo de alerta (`push-messages.ts`, com teste de que nenhum leva valor). A cifra e a assinatura vêm da biblioteca `web-push` (implementar à mão é arriscado); o envio fica atrás da interface `PushSender`, a única que fala com o serviço de push, o que permite testar sem chamar um serviço real. O push é opcional: sem as três variáveis `VAPID_*` no `.env` ele fica desligado, e só parte delas impede a API de subir. Uma falha de envio vira só o tipo do erro no log, nunca derruba a sincronização, e uma inscrição que o serviço diz não existir mais (404 ou 410) é apagada. O aviso da caixa "Para revisar" fica limitado a um por dia por um controle em memória (um reinício no mesmo dia pode repetir uma vez) |
 | Avisos de falha pelo healthchecks.io | Um dead-man's switch gratuito: avisa quando o backup, a sincronização agendada ou o disco falham **e** quando o sinal esperado não chega (servidor desligado). Sai só o sinal de ok ou falha, sem dado do banco; cada aviso é opcional (sem a URL, nada é enviado) e nunca derruba o que monitora. No backend, quem avisa é o agendamento: o `SyncService` não sabe que o monitoramento existe e o botão "Sincronizar agora" não avisa |
+| Widget da tela de bloqueio pelo Scriptable | O iOS só aceita widget de app nativo, e um app nativo exige Mac, Xcode e conta de desenvolvedor da Apple. O Scriptable (app gratuito) roda um script em JavaScript que lê `GET /api/v1/transactions/review-count` e mostra só a quantidade, nunca valores. O endereço vem do parâmetro do widget, para o nome da tailnet não ir para o repositório, que é público. Sem conexão, vale o último número guardado por até 24 h. As regras ficam em funções puras no mesmo arquivo que vai para o iPhone, testadas com `node --test`, sem `package.json`. Fica em `widgets/ios/`, e não em `frontend/`, porque não passa pelo Vite nem pelo TypeScript. Sem link ao tocar: o iOS não deixa abrir o app web instalado a partir de um widget (`webapp://` e o "Abrir app" do Atalhos não funcionaram), e abrir no Safari foi recusado; o toque abre o Scriptable |
