@@ -16,6 +16,7 @@ import {
 import type { PluggyAccountList, PluggyClient, PluggyItemOverview } from './pluggy-client.js';
 import { PluggyItemNotFoundError } from './pluggy-errors.js';
 import type {
+  SyncedAccount,
   SyncedCreditCardBill,
   SyncedInvestment,
   SyncedTransaction,
@@ -475,6 +476,15 @@ function shortInstitutionName(institutionName: string): string {
   return matchInstitutionBrand(institutionName)?.name ?? institutionName;
 }
 
+/**
+ * No Meu Pluggy, a conta corrente vem com a razão social do banco: ela ganha o nome curto, como a
+ * instituição. Cartão fica com o nome do produto ("Santander Free Visa" não vira "Santander").
+ */
+function withShortAccountName(account: SyncedAccount): SyncedAccount {
+  if (account.type === 'credit_card') return account;
+  return { ...account, name: shortInstitutionName(account.name) };
+}
+
 interface AccountsSave {
   readonly connectionId: string;
   readonly data: ItemData;
@@ -500,7 +510,7 @@ async function saveAccounts(
   repositories: ItemRepositories,
   { connectionId, data, today }: AccountsSave,
 ): Promise<ReadonlyMap<string, string>> {
-  const { accounts } = data.accountList;
+  const accounts = data.accountList.accounts.map(withShortAccountName);
   const accountIds = await repositories.accounts.upsertMany(connectionId, accounts);
   const snapshots = accounts.map((account) => ({
     accountId: idOf(accountIds, account.pluggyAccountId),

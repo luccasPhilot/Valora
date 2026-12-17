@@ -6,7 +6,7 @@ import { ConnectionsRepository } from '../../src/modules/connections/connections
 import { SyncRunsRepository } from '../../src/modules/sync/sync-runs.repository.js';
 import { subtractDays, todayInSaoPaulo } from '../../src/shared/dates.js';
 import { TEST_CONFIG } from '../helpers/test-app.js';
-import { insertCategory, transactionValues } from './fixtures.js';
+import { insertAccountWith, insertCategory, transactionValues } from './fixtures.js';
 import {
   buildSyncHarness,
   connectionOf,
@@ -33,6 +33,34 @@ function renameBankAccount(itemId: string, name: string): void {
   );
   if (!bankAccount) throw new Error(`Teste: item ${itemId} não tem conta BANK nas fixtures`);
   bankAccount.name = name;
+}
+
+/** Os cartões do item: no Meu Pluggy, o nome do cartão é o do produto. */
+function renameCreditCard(itemId: string, name: string): string {
+  const creditCard = fixtureOf(harness.fixtures, itemId).accounts.find(
+    (account) => account.type === 'CREDIT',
+  );
+  if (!creditCard) throw new Error(`Teste: item ${itemId} não tem cartão nas fixtures`);
+  creditCard.name = name;
+  creditCard.marketingName = null;
+  return creditCard.id;
+}
+
+function bankAccountIdOf(itemId: string): string {
+  const bankAccount = fixtureOf(harness.fixtures, itemId).accounts.find(
+    (account) => account.type === 'BANK',
+  );
+  if (!bankAccount) throw new Error(`Teste: item ${itemId} não tem conta BANK nas fixtures`);
+  return bankAccount.id;
+}
+
+async function savedAccountOf(pluggyAccountId: string) {
+  const [row] = await harness.database.db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.pluggyAccountId, pluggyAccountId));
+  if (!row) throw new Error(`Teste: conta ${pluggyAccountId} do Pluggy não foi gravada`);
+  return row;
 }
 
 function addDaysTo(instant: Date, days: number): Date {
@@ -136,6 +164,72 @@ describe('primeira sincronização', () => {
     expect(connection.institutionName).toBe('Cooperativa Exemplo');
   });
 
+  it('should_save_pluggy_short_name_when_checking_account_name_is_in_brand_catalog', async () => {
+    // Arrange
+    renameBankAccount('item-1', 'Banco Santander Pessoa Física');
+    renameBankAccount('item-2', 'PICPAY INSTITUIÇÃO DE PAGAMENTO S.A');
+    renameBankAccount('item-3', 'BANCO INTER');
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const names = await Promise.all(
+      ['item-1', 'item-2', 'item-3'].map(
+        async (itemId) => (await savedAccountOf(bankAccountIdOf(itemId))).name,
+      ),
+    );
+    expect(names).toEqual(['Santander', 'PicPay', 'Inter']);
+  });
+
+  it('should_keep_product_name_when_credit_card_name_mentions_the_bank', async () => {
+    // Arrange
+    renameBankAccount('item-2', 'PICPAY INSTITUIÇÃO DE PAGAMENTO S.A');
+    const creditCardId = renameCreditCard('item-2', 'PicPay Card Visa');
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect((await savedAccountOf(creditCardId)).name).toBe('PicPay Card Visa');
+  });
+
+  it('should_keep_trimmed_checking_account_name_when_bank_is_not_in_brand_catalog', async () => {
+    // Arrange
+    renameBankAccount('item-2', ' Cooperativa Exemplo ');
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect((await savedAccountOf(bankAccountIdOf('item-2'))).name).toBe('Cooperativa Exemplo');
+  });
+
+  it('should_leave_cash_account_untouched_when_syncing', async () => {
+    // Arrange
+    const cashAccountId = await insertAccountWith(harness.database.db, {
+      type: 'cash',
+      name: 'Dinheiro',
+    });
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const [cashAccount] = await harness.database.db
+      .select()
+      .from(accounts)
+      .where(eq(accounts.id, cashAccountId));
+    expect(cashAccount?.name).toBe('Dinheiro');
+  });
+
+  it('should_list_transactions_with_short_account_name_when_synced', async () => {
+    // Arrange
+    renameBankAccount('item-1', 'Banco Santander Pessoa Física');
+    await runSync(harness.syncService);
+    const accountId = (await savedAccountOf(bankAccountIdOf('item-1'))).id;
+    const today = todayInSaoPaulo(harness.clock.now);
+    // Act
+    const response = await harness.app.inject({
+      method: 'GET',
+      url: `/api/v1/transactions?accountId=${accountId}&from=${subtractDays(today, 365)}&to=${today}&limit=1`,
+    });
+    // Assert
+    expect(response.json().items[0].account.name).toBe('Santander');
+  });
+
   it('should_save_open_finance_transactions_without_effective_category_when_inserted', async () => {
     // Arrange
     const pending = newestTransaction(fixtureOf(harness.fixtures, 'item-2'), 'PENDING');
@@ -166,6 +260,24 @@ describe('sincronização seguinte', () => {
     // Assert
     const connection = await connectionOf(harness.database, 'item-3');
     expect(connection.institutionName).toBe('Banco Sofisa');
+  });
+
+  it('should_replace_long_checking_account_name_and_keep_original_in_raw_when_syncing_again', async () => {
+    // Arrange
+    renameBankAccount('item-3', 'Banco Sofisa S.A.');
+    await runSync(harness.syncService);
+    const pluggyAccountId = bankAccountIdOf('item-3');
+    await harness.database.db
+      .update(accounts)
+      .set({ name: 'Banco Sofisa S.A.' })
+      .where(eq(accounts.pluggyAccountId, pluggyAccountId));
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(await savedAccountOf(pluggyAccountId)).toMatchObject({
+      name: 'Banco Sofisa',
+      raw: { name: 'Banco Sofisa S.A.' },
+    });
   });
 
   it('should_not_create_rows_when_sync_runs_twice_without_changes', async () => {
