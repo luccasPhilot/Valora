@@ -1,8 +1,8 @@
-import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DbExecutor } from '../../db/database.js';
-import { accounts, connections } from '../../db/schema.js';
+import { accounts, connections, investments } from '../../db/schema.js';
 import { APP_TIMEZONE } from '../../shared/timezone.js';
 import { connectionIsActive } from './active-connection.js';
 
@@ -42,6 +42,8 @@ export interface ConnectionAccountSummary {
 
 export interface ConnectionWithAccounts extends ConnectionRecord {
   readonly accounts: readonly ConnectionAccountSummary[];
+  /** Posições com saldo: as zeradas ficam fora, como na tela de Investimentos. */
+  readonly investmentsCount: number;
 }
 
 export interface ConnectionStatusUpdate {
@@ -169,8 +171,10 @@ export class ConnectionsRepository {
       .from(accounts)
       .where(isNotNull(accounts.connectionId))
       .orderBy(asc(accounts.name));
+    const investmentCounts = await this.countOpenInvestmentsByConnection();
     return rows.map((row) => ({
       ...toRecord(row),
+      investmentsCount: investmentCounts.get(row.id) ?? 0,
       accounts: accountRows
         .filter((account) => account.connectionId === row.id)
         .map((account) => ({
@@ -180,6 +184,15 @@ export class ConnectionsRepository {
           lastDigits: account.lastDigits,
         })),
     }));
+  }
+
+  private async countOpenInvestmentsByConnection(): Promise<Map<string, number>> {
+    const rows = await this.db
+      .select({ connectionId: investments.connectionId, total: count() })
+      .from(investments)
+      .where(and(isNotNull(investments.connectionId), ne(investments.balanceCents, 0)))
+      .groupBy(investments.connectionId);
+    return new Map(rows.map(({ connectionId, total }) => [connectionId ?? '', total]));
   }
 
   /** Arquivar mantém a primeira data (repetir não muda nada); reativar limpa a data. Nada é apagado. */

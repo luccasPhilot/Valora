@@ -51,6 +51,8 @@ const connectionSchema = z.object({
       lastDigits: z.string().nullable(),
     }),
   ),
+  /** Posições de investimento com saldo; as zeradas ficam fora. */
+  investmentsCount: z.int(),
 });
 const connectionListSchema = z.object({ items: z.array(connectionSchema) });
 

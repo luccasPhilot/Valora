@@ -19,6 +19,7 @@ const OLD_CDB_ID = '55555555-5555-4555-8555-555555555555';
 const CONNECTION = {
   id: '66666666-6666-4666-8666-666666666666',
   institutionName: 'Banco Azul',
+  brandId: null,
   status: 'ok',
   statusDetail: null,
   lastSyncedAt: '2026-11-05T10:02:00.000Z',

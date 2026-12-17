@@ -11,6 +11,7 @@ import { formatDate } from '@/lib/format';
 import { CategoryBadgeIcon } from '../categories/category-icons';
 import { CategoryPicker } from './category-picker';
 import { DuplicateComparison } from './duplicate-comparison';
+import { TransactionIcon } from './transaction-icon';
 import { useTransactionAmountClass } from './transaction-item';
 import { TransactionNoteField } from './transaction-note-field';
 import { TransactionTagsField } from './transaction-tags-field';
@@ -99,9 +100,12 @@ function DetailBody({
   const amountClass = useTransactionAmountClass(transaction);
   return (
     <div className="space-y-5">
-      <p className={`text-3xl font-bold tabular-nums font-display ${amountClass}`}>
-        <Money cents={transaction.amountCents} isSigned />
-      </p>
+      <div className="flex items-center gap-3">
+        <TransactionIcon transaction={transaction} />
+        <p className={`text-3xl font-bold tabular-nums font-display ${amountClass}`}>
+          <Money cents={transaction.amountCents} isSigned />
+        </p>
+      </div>
       {transaction.possibleDuplicateOfId ? (
         <DuplicateComparison
           bankTransaction={transaction}

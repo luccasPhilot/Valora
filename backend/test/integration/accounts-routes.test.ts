@@ -58,12 +58,25 @@ describe('GET /api/v1/accounts', () => {
         connection: {
           id: connectionId,
           institutionName: 'Itaú',
+          brandId: 'itau',
           status: 'consent_expired',
           statusDetail: 'Consentimento expirou',
           lastSyncedAt: '2026-11-01T10:00:00.000Z',
         },
       },
     ]);
+  });
+
+  it('should_return_null_brand_when_the_bank_is_not_in_the_brand_catalog', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db, {
+      institutionName: 'Cooperativa Exemplo',
+    });
+    await insertAccountWith(database.db, { connectionId });
+    // Act
+    const body = await getAccounts();
+    // Assert
+    expect(body.items[0]?.connection?.brandId).toBeNull();
   });
 
   it('should_return_the_card_limits_when_the_account_is_a_credit_card', async () => {

@@ -52,9 +52,10 @@ Se uma skill sugerir algo diferente (outra paleta, outra fonte, rosca colorida p
 
 ## Stack
 
-- **Repositório:** um único repositório git com três partes independentes, como no CellCare ([estrutura](docs/03-arquitetura.md#estrutura-do-repositório)):
+- **Repositório:** um único repositório git com quatro partes independentes, como no CellCare ([estrutura](docs/03-arquitetura.md#estrutura-do-repositório)):
   - `backend/` e `frontend/` são projetos Node separados, cada um com o próprio `package.json`, `package-lock.json` e configurações;
   - `infra/` guarda Docker Compose e scripts do servidor;
+  - `widgets/ios/` guarda o widget da tela de bloqueio do iPhone, um script do Scriptable com os testes dele, sem `package.json` ([guia](widgets/ios/README.md));
   - a raiz não é um projeto Node, só tem as configurações comuns (Prettier, EditorConfig, `.nvmrc`) e a documentação.
 - **Linguagem:** TypeScript `strict` nas duas partes; npm como gerenciador de pacotes.
 - **Backend:** Node + Fastify + Zod, PostgreSQL + Drizzle, `pluggy-sdk`, sincronização agendada dentro do backend.
@@ -152,7 +153,7 @@ O backend ainda tem `dev`, `build`, `start`, `test:unit`, `test:integration`, `d
 
 Sincronizar na hora, em desenvolvimento (com o `npm run dev` rodando): `curl -X POST http://127.0.0.1:3000/api/v1/sync-runs`. O resultado sai em `curl http://127.0.0.1:3000/api/v1/sync-runs/latest`. O frontend ainda tem `dev` (Vite em `http://localhost:5173`, com proxy de `/api` para o backend em `localhost:3000`), `build`, `preview` e `check:tokens` (falha se achar cor em hex em `src/components` ou `src/features`; roda junto com o `lint`).
 
-**GitHub:** `main` é produção e o trabalho fica na `develop`. O CI (`.github/workflows/ci.yml`) roda `typecheck`, `lint`, `format:check`, `test` e `build` nas duas partes, e o job `infra` roda os testes dos scripts do servidor, em runner da GitHub. **Não há deploy pelo GitHub**: a produção é atualizada rodando `~/Valora/infra/scripts/deploy.sh` no servidor (backup, build e healthchecks). Nada de runner self-hosted. Detalhes em [docs/05-deploy.md](docs/05-deploy.md#atualizar-o-app).
+**GitHub:** `main` é produção e o trabalho fica na `develop`. O CI (`.github/workflows/ci.yml`) roda `typecheck`, `lint`, `format:check`, `test` e `build` nas duas partes, o job `infra` roda os testes dos scripts do servidor e o job `widgets` os do widget do iPhone, em runner da GitHub. **Não há deploy pelo GitHub**: a produção é atualizada rodando `~/Valora/infra/scripts/deploy.sh` no servidor (backup, build e healthchecks). Nada de runner self-hosted. Detalhes em [docs/05-deploy.md](docs/05-deploy.md#atualizar-o-app).
 
 Antes de dar uma tarefa por pronta, rode `typecheck`, `lint`, `format:check` e `test` **em cada parte que mudou**. Os testes de integração do backend precisam do Docker rodando.
 
@@ -169,6 +170,8 @@ Produção (no servidor, a partir de `~/Valora`; passo a passo em [docs/05-deplo
 | `infra/scripts/restore-check.sh` | Restaura o backup mais recente num banco temporário e compara as quantidades de seis tabelas |
 | `infra/scripts/disk-check.sh` | Uso de `/` e do disco dos backups, com aviso acima de 85% (cron diário às 06:00) |
 | `bash infra/scripts/tests/run-tests.sh` | Testes dos scripts de `infra/` (Linux ou WSL) |
+
+Widget do iPhone (a partir da raiz, em qualquer sistema): `node --test "widgets/ios/*.test.js"` roda os testes das regras do widget. Instalar no iPhone: [widgets/ios/README.md](widgets/ios/README.md).
 
 ## Manter a documentação em dia
 

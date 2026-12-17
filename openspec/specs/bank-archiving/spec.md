@@ -2,9 +2,7 @@
 
 ## Purpose
 Arquivar e reativar bancos: tirar um banco do dia a dia sem apagar o histórico, com recuperação pelo botão "Reativar".
-
 ## Requirements
-
 ### Requirement: Arquivar um banco
 `PATCH /api/v1/connections/:id` com `{ "isArchived": true }` MUST arquivar a conexão (o banco inteiro, com todas as contas dele), gravando a data do arquivamento, e devolver a conexão atualizada. O sistema MUST NOT apagar nenhuma conta, transação, fatura, investimento nem foto de saldo. Arquivar de novo uma conexão já arquivada MUST manter a primeira data. Uma conexão que não existe MUST responder `NOT_FOUND`.
 
@@ -40,7 +38,13 @@ Arquivar e reativar bancos: tirar um banco do dia a dia sem apagar o histórico,
 - **THEN** o aviso de "saiu da lista de sincronização" volta, e ele pode ser arquivado de novo
 
 ### Requirement: Listas de bancos
-`GET /api/v1/connections` MUST devolver só os bancos ativos. Com `?archived=true`, MUST devolver só os arquivados. Cada item MUST trazer `id`, `institutionName`, `institutionLogoUrl`, `status`, `statusDetail`, `lastSyncedAt`, `isConfigured` (o id está no `PLUGGY_ITEM_IDS`), `archivedAt` (nulo nos ativos) e `accounts` (`id`, `name`, `type`, `lastDigits`). A resposta MUST NOT expor o id do item do Pluggy nem o JSON bruto.
+`GET /api/v1/connections` MUST devolver só os bancos ativos. Com `?archived=true`, MUST devolver só os arquivados. Cada item MUST trazer:
+- `id`, `institutionName`, `institutionLogoUrl`, `status`, `statusDetail`, `lastSyncedAt`;
+- `isConfigured` (o id está no `PLUGGY_ITEM_IDS`) e `archivedAt` (nulo nos ativos);
+- `accounts` (`id`, `name`, `type`, `lastDigits`);
+- `investmentsCount`: a quantidade de posições de investimento da conexão com saldo diferente de zero, pela mesma regra que deixa as posições zeradas fora da tela de Investimentos.
+
+A resposta MUST NOT expor o id do item do Pluggy nem o JSON bruto.
 
 #### Scenario: Só os ativos
 - **WHEN** existem 3 conexões e uma está arquivada
@@ -53,6 +57,10 @@ Arquivar e reativar bancos: tirar um banco do dia a dia sem apagar o histórico,
 #### Scenario: Banco na lista
 - **WHEN** o id da conexão está no `PLUGGY_ITEM_IDS`
 - **THEN** o item dela traz `isConfigured: true`
+
+#### Scenario: Investimentos do banco
+- **WHEN** o Santander tem 6 posições de investimento e uma delas está zerada
+- **THEN** o item do Santander traz `investmentsCount: 5`
 
 ### Requirement: O histórico fica guardado
 Um banco arquivado MUST continuar com todas as transações, faturas, investimentos e fotos de saldo. As transações dele MUST continuar contando nas receitas, nas despesas, nos gastos por categoria e nos orçamentos, e MUST continuar aparecendo na lista de transações com o nome da conta. As transações manuais ligadas às contas do banco MUST permanecer.
@@ -114,3 +122,4 @@ Cada banco da tela Contas MUST trazer o botão "Remover do Valora", com a mesma 
 #### Scenario: Celular estreito
 - **WHEN** a largura é 320 px
 - **THEN** a faixa, o botão, a confirmação e a seção cabem na tela, sem rolagem horizontal, com botões de pelo menos 44 px de altura
+

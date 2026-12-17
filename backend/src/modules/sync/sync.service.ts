@@ -1,5 +1,6 @@
 import { addDays, subtractDays, todayInSaoPaulo } from '../../shared/dates.js';
 import type { AlertEvaluator } from '../alerts/alert-evaluator.js';
+import { matchInstitutionBrand } from '../brands/brand-matcher.js';
 import type {
   ConnectionRecord,
   ConnectionsRepository,
@@ -451,7 +452,9 @@ export class SyncService {
       });
       const billCount = await saveBills(repositories, { accountIds, data });
       await repositories.connections.markSynced(connection.id, {
-        institutionName: data.accountList.institutionName ?? overview.connectorName,
+        institutionName: shortInstitutionName(
+          data.accountList.institutionName ?? overview.connectorName,
+        ),
         institutionLogoUrl: overview.institutionLogoUrl,
         syncedAt: this.deps.now(),
       });
@@ -465,6 +468,11 @@ export class SyncService {
       return addStats(transactionStats, counts);
     });
   }
+}
+
+/** O nome que o Pluggy dá ao banco ("Santander"), no lugar do nome da conta no Open Finance. */
+function shortInstitutionName(institutionName: string): string {
+  return matchInstitutionBrand(institutionName)?.name ?? institutionName;
 }
 
 interface AccountsSave {

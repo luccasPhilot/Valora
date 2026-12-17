@@ -32,6 +32,7 @@ const connectionResponseSchema = z.object({
       lastDigits: z.string().nullable(),
     }),
   ),
+  investmentsCount: z.int(),
 });
 
 const connectionListResponseSchema = z.object({ items: z.array(connectionResponseSchema) });
@@ -50,6 +51,7 @@ function toConnectionResponse(connection: ConnectionView): ConnectionResponse {
     isConfigured: connection.isConfigured,
     archivedAt: connection.archivedAt?.toISOString() ?? null,
     accounts: connection.accounts.map((account) => ({ ...account })),
+    investmentsCount: connection.investmentsCount,
   };
 }
 

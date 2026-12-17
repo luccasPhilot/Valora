@@ -8,15 +8,16 @@ App pessoal de finanças que junta contas, cartões, orçamentos, metas e invest
 
 ## Estrutura
 
-Um único repositório git com três partes independentes:
+Um único repositório git com quatro partes independentes:
 
 | Pasta | O que é |
 |---|---|
 | [`backend/`](backend/README.md) | API em Node + Fastify, com a sincronização do Open Finance. Projeto próprio (`package.json`, testes, `Dockerfile`) |
 | [`frontend/`](frontend/README.md) | App em React + Vite. Projeto próprio, servido por nginx em produção |
 | [`infra/`](infra/README.md) | Docker Compose de desenvolvimento e de produção, e os scripts de backup |
+| [`widgets/ios/`](widgets/ios/README.md) | Widget da tela de bloqueio do iPhone, pelo Scriptable, com quantas transações esperam revisão |
 
-Cada parte tem o próprio `README.md` (como rodar) e `CLAUDE.md` (regras só dela), e roda os comandos dentro da sua pasta (`npm ci`, `npm test`...). Resumo no [CLAUDE.md](CLAUDE.md#comandos).
+`backend/`, `frontend/` e `infra/` têm o próprio `README.md` (como rodar) e `CLAUDE.md` (regras só dela), e rodam os comandos dentro da sua pasta (`npm ci`, `npm test`...). `widgets/ios/` tem só o README, com a instalação no iPhone. Resumo no [CLAUDE.md](CLAUDE.md#comandos).
 
 ## Documentação
 

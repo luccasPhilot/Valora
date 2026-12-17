@@ -6,13 +6,11 @@ import { useAmountTone } from '@/components/use-amount-tone';
 import type { Transaction } from '@/lib/api/transactions';
 import { formatDate } from '@/lib/format';
 
-import { CategoryBadgeIcon } from '../categories/category-icons';
 import { isTransfer } from './day-groups';
 import { AnnotationMarks, hasAnnotationMarks } from './transaction-annotation-marks';
 import { hasOriginBadges, OriginBadges } from './transaction-badges';
+import { TransactionIcon } from './transaction-icon';
 
-const TRANSFER_ICON = 'arrow-left-right';
-const UNCATEGORIZED_ICON = 'tag';
 const UNCATEGORIZED_LABEL = 'Sem categoria';
 
 export type TransactionLayout = 'stacked' | 'columns';
@@ -91,11 +89,6 @@ function categoryLabel(transaction: Transaction): string {
   return transaction.category?.name ?? UNCATEGORIZED_LABEL;
 }
 
-export function iconName(transaction: Transaction): string {
-  if (isTransfer(transaction)) return TRANSFER_ICON;
-  return transaction.category?.icon ?? UNCATEGORIZED_ICON;
-}
-
 function StackedRow(props: RowProps) {
   const { transaction, selection } = props;
   return (
@@ -107,7 +100,7 @@ function StackedRow(props: RowProps) {
       {selection ? <SelectionMark isSelected={selection.isSelected} /> : null}
       {/* No celular, a caixa de seleção toma o lugar do ícone: os dois juntos espremem a descrição. */}
       <span className={selection ? 'max-sm:hidden' : 'contents'}>
-        <CategoryBadgeIcon name={iconName(transaction)} />
+        <TransactionIcon transaction={transaction} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2">
@@ -154,7 +147,7 @@ function ColumnsRow(props: RowProps) {
         {formatDate(transaction.date)}
       </span>
       <span className="flex min-w-0 items-center gap-2">
-        <CategoryBadgeIcon name={iconName(transaction)} />
+        <TransactionIcon transaction={transaction} />
         <span className="truncate text-sm font-medium">{transaction.description}</span>
         <InstallmentBadge transaction={transaction} />
         <OriginBadges transaction={transaction} />

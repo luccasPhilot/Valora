@@ -47,6 +47,19 @@ jobs:
       # Testes dos scripts do servidor (backup, retenção, restore-check, avisos), em bash puro.
       - run: bash infra/scripts/tests/run-tests.sh
 
+  widgets:
+    name: Widgets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # Regras do widget do iPhone (Scriptable), com o executor de testes do próprio Node.
+      - run: node --test "widgets/ios/*.test.js"
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest

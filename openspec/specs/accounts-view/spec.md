@@ -2,14 +2,12 @@
 
 ## Purpose
 Consulta de contas, cartões e totais (saldo total, faturas em aberto, limite disponível), ocultar conta dos totais, tela de Contas, status da sincronização no topo de todas as telas com disparo manual, e faixa de aviso quando uma conexão com o banco para de sincronizar.
-
 ## Requirements
-
 ### Requirement: Consulta de contas
 `GET /api/v1/accounts` MUST devolver todas as contas dos bancos ativos (não arquivados), inclusive "Dinheiro". Cada conta MUST trazer:
 - `id`, `name`, `type`, `lastDigits`, `balanceCents`, `isHidden`;
 - `creditLimitCents` e `availableLimitCents` nos cartões;
-- a conexão (`institutionName`, `status`, `statusDetail`, `lastSyncedAt`), ou nulo em "Dinheiro".
+- a conexão (`institutionName`, `brandId`, `status`, `statusDetail`, `lastSyncedAt`), ou nulo em "Dinheiro". `brandId` MUST ser o id da marca do banco reconhecida pelo `institutionName` (ver `brand-identity`), ou nulo.
 
 O JSON bruto do Pluggy MUST NOT ser exposto.
 
@@ -20,6 +18,14 @@ O JSON bruto do Pluggy MUST NOT ser exposto.
 #### Scenario: Banco arquivado
 - **WHEN** o banco "Conta Corrente" está arquivado
 - **THEN** as contas dele não vêm na resposta
+
+#### Scenario: Banco reconhecido
+- **WHEN** a conexão se chama "Santander"
+- **THEN** a conexão da conta vem com `brandId: "santander"`
+
+#### Scenario: Banco fora do catálogo
+- **WHEN** a conexão se chama "Cooperativa Exemplo"
+- **THEN** a conexão da conta vem com `brandId: null`
 
 ### Requirement: Saldo total
 A resposta MUST trazer os totais calculados pela API, sempre sobre as contas de bancos ativos:
@@ -56,7 +62,9 @@ Cartões e "Dinheiro" MUST NOT entrar no saldo total.
 A tela de Contas MUST mostrar:
 - um resumo com o saldo total e as faturas em aberto;
 - as contas e os cartões agrupados por instituição;
-- em cada instituição, o status da conexão (`Badge`) e a última sincronização.
+- em cada instituição, o logo do banco (ou o ícone genérico, sem marca), o status da conexão (`Badge`) e a última sincronização;
+- no card de um banco com marca, uma faixa fina no topo na cor do banco (ver `brand-identity`);
+- no cabeçalho de cada instituição, um resumo do que ela tem: contas (correntes e poupanças), cartões e investimentos, cada um com o seu ícone e a quantidade. Um tipo com quantidade zero MUST NOT aparecer. Cada número MUST ter o nome do tipo para leitores de tela ("2 cartões"), não só o ícone, e um tooltip com o mesmo texto que abre com o mouse, com o foco do teclado e com o toque.
 
 Contas MUST mostrar nome, final do número e saldo. Cartões MUST mostrar a fatura atual e o limite disponível. Saldo negativo MUST aparecer em `destructive`. A conta "Dinheiro" MUST NOT aparecer na tela. Tocar numa conta MUST abrir um painel com a opção "Ocultar dos totais".
 
@@ -67,6 +75,18 @@ Contas MUST mostrar nome, final do número e saldo. Cartões MUST mostrar a fatu
 #### Scenario: Valores ocultos
 - **WHEN** o ocultar valores está ligado
 - **THEN** saldos, faturas e limites mostram `R$ ••••`
+
+#### Scenario: Card do Santander
+- **WHEN** a tela mostra o banco Santander
+- **THEN** o cabeçalho do card tem o logo do Santander e o nome "Santander", e o card tem a faixa vermelha no topo
+
+#### Scenario: Resumo do banco
+- **WHEN** o Santander tem 1 conta corrente, 2 cartões e 5 investimentos
+- **THEN** o cabeçalho mostra o ícone de banco com 1, o de cartão com 2 e o de investimento com 5, e um leitor de tela lê "1 conta, 2 cartões, 5 investimentos"
+
+#### Scenario: Banco sem cartão
+- **WHEN** o Banco Sofisa tem 1 conta e 3 investimentos e nenhum cartão
+- **THEN** o resumo mostra só a conta e os investimentos
 
 ### Requirement: Conexão com problema
 Uma instituição ativa com conexão em `error`, `consent_expired` ou `item_not_found`, ou com `isConfigured` falso, MUST mostrar o status e uma explicação do que fazer: reconectar pelo Meu Pluggy nos dois primeiros casos, e "Remover do Valora" nos dois últimos (ver `bank-archiving`). Enquanto houver uma conexão assim, todas as telas MUST mostrar uma faixa no topo com o nome do banco, a data da última sincronização bem-sucedida e um atalho para a tela de Contas (ou o botão "Remover do Valora", nos dois últimos casos).
@@ -112,3 +132,4 @@ A tela de Contas MUST ter os estados carregando, vazio (nenhum banco configurado
 #### Scenario: Nenhum banco
 - **WHEN** não existe nenhuma conexão
 - **THEN** a tela mostra o estado vazio com o passo a passo resumido do Meu Pluggy
+

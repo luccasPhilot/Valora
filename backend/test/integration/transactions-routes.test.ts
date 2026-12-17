@@ -1,9 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { categories, categoryRules, transactions } from '../../src/db/schema.js';
+import { accounts, categories, categoryRules, transactions } from '../../src/db/schema.js';
 import { buildTestApp, type TestApp } from '../helpers/test-app.js';
-import { insertAccount, transactionValues } from './fixtures.js';
+import {
+  insertAccount,
+  insertAccountWith,
+  insertConnection,
+  transactionValues,
+} from './fixtures.js';
 import { buildSyncHarness, runSync } from './sync-harness.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
 
@@ -260,13 +265,71 @@ describe('GET /api/v1/transactions', () => {
       source: 'open_finance',
       category: { id: groceries, name: 'Mercado', icon: expect.any(String), kind: 'expense' },
       categorySource: 'rule',
-      account: { id: accountId, name: 'Conta corrente', type: 'checking' },
+      account: { id: accountId, name: 'Conta corrente', type: 'checking', brandId: null },
+      merchantBrandId: null,
       installmentNumber: 3,
       installmentTotal: 10,
       possibleDuplicateOfId: null,
       note: null,
       tags: [],
     });
+  });
+});
+
+describe('marcas na transação', () => {
+  async function brandsOfOnlyItem() {
+    const response = await testApp.app.inject({ method: 'GET', url: TRANSACTIONS_URL });
+    const [item] = response.json().items;
+    return { merchantBrandId: item.merchantBrandId, accountBrandId: item.account.brandId };
+  }
+
+  it('should_return_merchant_and_bank_brands_when_subscription_is_on_a_known_bank_card', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db, { institutionName: 'Santander' });
+    const cardId = await insertAccountWith(database.db, { connectionId, type: 'credit_card' });
+    await database.db
+      .insert(transactions)
+      .values(transactionValues(cardId, { description: 'EBN *SPOTIFY' }));
+    // Act
+    const brands = await brandsOfOnlyItem();
+    // Assert
+    expect(brands).toEqual({ merchantBrandId: 'spotify', accountBrandId: 'santander' });
+  });
+
+  it('should_return_merchant_brand_when_only_pluggy_merchant_names_it', async () => {
+    // Arrange
+    await insertTransaction({
+      description: 'PAGAMENTO RECORRENTE',
+      raw: { merchant: { businessName: 'SPOTIFY BRASIL SERVICOS DE MUSICA LTDA.' } },
+    });
+    // Act
+    const brands = await brandsOfOnlyItem();
+    // Assert
+    expect(brands.merchantBrandId).toBe('spotify');
+  });
+
+  it('should_return_null_brands_when_expense_is_in_the_cash_account', async () => {
+    // Arrange
+    await testApp.accountsService.ensureCashAccount();
+    const [cash] = await database.db.select().from(accounts).where(eq(accounts.type, 'cash'));
+    if (!cash) throw new Error('Teste: conta "Dinheiro" não foi criada');
+    await database.db
+      .insert(transactions)
+      .values(transactionValues(cash.id, { source: 'manual', description: 'Feira' }));
+    // Act
+    const brands = await brandsOfOnlyItem();
+    // Assert
+    expect(brands).toEqual({ merchantBrandId: null, accountBrandId: null });
+  });
+
+  it('should_return_null_merchant_brand_when_transaction_is_a_transfer', async () => {
+    // Arrange
+    const accountTransfer = await categoryIdOf('account_transfer');
+    await insertTransaction({ description: 'PIX ENVIADO SPOTIFY', categoryId: accountTransfer });
+    // Act
+    const brands = await brandsOfOnlyItem();
+    // Assert
+    expect(brands.merchantBrandId).toBeNull();
   });
 });
 

@@ -20,6 +20,7 @@ function connection(overrides: Partial<ConnectionWithAccounts> = {}): Connection
     archivedAt: null,
     consentExpiresAt: null,
     accounts: [],
+    investmentsCount: 0,
     ...overrides,
   };
 }

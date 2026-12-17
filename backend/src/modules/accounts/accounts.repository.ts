@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import type { DbExecutor } from '../../db/database.js';
 import { accounts, connections } from '../../db/schema.js';
+import { matchInstitutionBrand } from '../brands/brand-matcher.js';
 import { accountIsOfActiveConnection } from '../connections/active-connection.js';
 import { CONNECTION_STATUSES } from '../connections/connections.repository.js';
 
@@ -15,6 +16,8 @@ export type AccountConnectionStatus = z.infer<typeof connectionStatusSchema>;
 export interface AccountConnection {
   readonly id: string;
   readonly institutionName: string;
+  /** A marca do banco no catálogo (`santander`), ou nulo se o banco não está nele. */
+  readonly brandId: string | null;
   readonly status: AccountConnectionStatus;
   readonly statusDetail: string | null;
   readonly lastSyncedAt: Date | null;
@@ -82,6 +85,7 @@ function toRecord(row: AccountRow): AccountRecord {
       ? {
           id: row.connectionId ?? '',
           institutionName: row.institutionName ?? '',
+          brandId: matchInstitutionBrand(row.institutionName ?? '')?.id ?? null,
           status: connectionStatusSchema.parse(row.connectionStatus),
           statusDetail: row.connectionStatusDetail,
           lastSyncedAt: row.lastSyncedAt,

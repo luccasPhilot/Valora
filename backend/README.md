@@ -28,7 +28,7 @@ Conferência: `curl http://127.0.0.1:3000/api/v1/health` responde `{"status":"ok
 | `npm run typecheck` | Verifica os tipos |
 | `npm run lint` / `npm run lint:fix` | ESLint / com correção automática |
 | `npm run format` / `npm run format:check` | Prettier |
-| `npm test` | Testes unitários e de integração |
+| `npm test` | Testes unitários e de integração, em sequência: o projeto `api` termina antes de o `api:integration` começar (`sequence.groupOrder`), para os dois não disputarem CPU e disco. Os unitários só começam depois que o contêiner do PostgreSQL subiu. No Windows, o antivírus pode travar uma rodada por alguns segundos; veja [Testes que travam no Windows](../frontend/README.md#testes-que-travam-no-windows) |
 | `npm run test:unit` | Só os unitários (não precisa do Docker) |
 | `npm run test:integration` | Só os de integração (sobem um PostgreSQL com Testcontainers; precisam do Docker) |
 | `npm run db:generate` | Gera uma migration a partir das mudanças em `src/db/schema.ts` |

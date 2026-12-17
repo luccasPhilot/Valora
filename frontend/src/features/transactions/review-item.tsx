@@ -3,9 +3,9 @@ import { Check, Copy, Tags } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Transaction } from '@/lib/api/transactions';
 
-import { CategoryBadgeIcon } from '../categories/category-icons';
 import { ManualBadge, PossibleDuplicateBadge, UncategorizedBadge } from './transaction-badges';
-import { AmountText, iconName, InstallmentBadge } from './transaction-item';
+import { TransactionIcon } from './transaction-icon';
+import { AmountText, InstallmentBadge } from './transaction-item';
 
 interface ReviewItemProps {
   transaction: Transaction;
@@ -36,7 +36,7 @@ export function ReviewItem({
         onClick={() => onOpen(transaction)}
         className="flex min-h-[4.25rem] min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <CategoryBadgeIcon name={iconName(transaction)} />
+        <TransactionIcon transaction={transaction} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="line-clamp-2 text-base font-medium break-words">{description}</span>

@@ -28,6 +28,8 @@ const accountSchema = z.object({
     .object({
       id: z.uuid(),
       institutionName: z.string(),
+      /** A marca do banco no catálogo (`santander`), ou nulo. O logo e a cor vêm de `lib/brands`. */
+      brandId: z.string().nullable(),
       status: connectionStatusSchema,
       statusDetail: z.string().nullable(),
       lastSyncedAt: z.iso.datetime().nullable(),

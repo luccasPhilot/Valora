@@ -35,7 +35,11 @@ export const transactionSchema = z.object({
     id: z.uuid(),
     name: z.string(),
     type: z.enum(['checking', 'savings', 'credit_card', 'cash']),
+    /** A marca do banco da conta, ou nulo ("Dinheiro" ou banco fora do catálogo). */
+    brandId: z.string().nullable(),
   }),
+  /** O estabelecimento reconhecido (`spotify`), ou nulo. */
+  merchantBrandId: z.string().nullable(),
   installmentNumber: z.int().nullable(),
   installmentTotal: z.int().nullable(),
   /** Na transação do banco marcada como possível duplicata: o id da manual parecida. */

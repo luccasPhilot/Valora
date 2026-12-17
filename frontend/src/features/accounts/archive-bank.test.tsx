@@ -22,6 +22,7 @@ function connectionOf(id: string, name: string, overrides: Record<string, unknow
     lastSyncedAt: '2026-11-05T10:02:00.000Z',
     isConfigured: true,
     archivedAt: null,
+    investmentsCount: 0,
     accounts: [],
     ...overrides,
   };
@@ -41,6 +42,7 @@ const CHECKING = {
   connection: {
     id: NUBANK_ID,
     institutionName: 'Nubank',
+    brandId: null,
     status: 'ok',
     statusDetail: null,
     lastSyncedAt: '2026-11-05T10:02:00.000Z',

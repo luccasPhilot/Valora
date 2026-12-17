@@ -167,6 +167,7 @@ Regras em [produto](01-produto.md#lançamento-manual).
 - [x] **Análise de categorias do mês** (área "Categorias" no menu principal, `/categorias`): todas as categorias com comparação, tendência de 6 meses, orçamento, pontos de atenção e cobranças recorrentes.
 - [x] Variação do patrimônio no card de saldo do Início.
 - [x] **Investimentos manuais:** INCO, Binance e corretoras fora do Open Finance, com o valor informado à mão e a foto diária gravada pela sincronização.
+- [x] **Logos e nomes curtos de bancos e estabelecimentos** (`brand-logos`): nome curto do banco como no Pluggy ("Santander"), logo do estabelecimento com o selo do banco nas transações, logo e faixa na cor do banco em Contas, e o resumo de contas, cartões e investimentos de cada banco.
 
 **Pronto quando:**
 - o patrimônio total confere com a soma dos bancos e corretoras;
@@ -183,3 +184,4 @@ Sem compromisso. Entram no roadmap só se fizerem falta no uso real.
 - Importar extrato OFX de bancos que não estão no Open Finance.
 - Renovação de consentimento facilitada, quando a Resolução Conjunta nº 7 estiver valendo ([consentimento](02-open-finance.md#consentimento)).
 - Tela de login, se um dia o app precisar ficar acessível fora da Tailscale.
+- [x] Widget da tela de bloqueio do iPhone com o contador da caixa "Para revisar" ([guia](../widgets/ios/README.md)).
