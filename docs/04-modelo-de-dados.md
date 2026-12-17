@@ -27,7 +27,7 @@ Confirmadas com os dados reais em 4 de novembro de 2026: 3 bancos pelo conector 
 | Data | `date` é um instante em UTC: parte vem às 03:00Z (meia-noite em São Paulo), parte com o horário real | o dia em São Paulo (`toSaoPauloDate`) |
 | Pendentes | só apareceram no cartão | `status = 'pending'` |
 | Saldo do cartão | positivo = valor da fatura em aberto | igual, em centavos (não é uma saída) |
-| Nome do banco | `connector.name` é sempre "MeuPluggy" e o logo é o do conector, não o do banco | `institution_name` = nome da primeira conta do tipo `BANK` do item (sem espaços nas pontas); `institution_logo_url` fica nulo |
+| Nome do banco | `connector.name` é sempre "MeuPluggy" e o logo é o do conector, não o do banco | `institution_name` = nome curto do catálogo de marcas quando a primeira conta do tipo `BANK` do item é reconhecida ("Banco Santander Pessoa Física" vira "Santander", o nome que o Pluggy dá ao banco); senão, o nome dessa conta sem espaços nas pontas. O nome original fica no `raw` da conta. `institution_logo_url` fica nulo |
 | Nome do cartão | nome do produto, às vezes com espaços sobrando no fim | sem espaços nas pontas |
 
 Se um banco novo mandar algo diferente, rode `npm run fixtures:record` em `backend/` e confira o resumo antes de mudar a regra.

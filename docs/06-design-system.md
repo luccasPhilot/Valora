@@ -9,7 +9,7 @@ Os tokens já estão no formato do shadcn/ui com Tailwind v4 (seção [Tokens em
 ## Princípios
 
 - **O dinheiro em primeiro lugar.** Saldo, gasto do mês e limite do orçamento são as informações mais fortes da tela. O resto fica em segundo plano.
-- **Calma, com cor só onde importa.** Fundo neutro (quase preto no tema escuro), verde vivo nos detalhes (ação, item ativo, foco, valores positivos), vermelho só quando algo pede atenção de verdade.
+- **Calma, com cor só onde importa.** Fundo neutro (quase preto no tema escuro), verde vivo nos detalhes (ação, item ativo, foco, valores positivos), vermelho só quando algo pede atenção de verdade. A única outra cor é a das [marcas](#marcas), presa ao logo e à faixa do card do banco.
 - **Uma coisa por vez.** Cada card responde uma pergunta. Nada de card dentro de card sem necessidade.
 - **Detalhe acima de efeito.** Alinhamento, espaçamento e números bem formatados valem mais que gradiente, sombra ou animação.
 - **Responsivo em qualquer tela.** Do celular pequeno ao monitor largo, cada tela funciona e fica bem cuidada. Veja [Responsividade](#responsividade).
@@ -254,6 +254,19 @@ O logotipo do Valora tem o **símbolo** e o **nome**. O símbolo é um "V" de du
 - O `aria-label` fica no botão de ação, nunca numa linha inteira: ele substituiria o texto visível da linha. Numa lista em que tocar a linha abre a edição (Regras, Categorias), a linha é texto e o botão "Editar regra UBER" (ícone `pencil`) estica a área de toque pela linha toda (`after:absolute after:inset-0`). Esse botão não usa a escala do toque: qualquer valor de `scale` faz o `after` encolher no meio do toque e o clique se perde.
 - Ícones oferecidos para escolha (seletor de ícone de categoria e de meta) têm nome em pt-BR pelo que o desenho mostra ("Carrinho de compras"), nunca o nome do Lucide em inglês.
 
+## Marcas
+
+Logos de bancos e de estabelecimentos conhecidos (Spotify, iFood, Copel) deixam a lista mais fácil de ler de relance, como no Pierre e no Pluggy Passport. O catálogo de marcas fica no backend; os logos, em `frontend/src/lib/brands/` (origem de cada arquivo no README da pasta).
+
+- **Avatar de marca** (`BrandAvatar`): o logo num círculo do mesmo tamanho do círculo de ícone que ele substitui (40 px), com contorno `border` para logo de fundo branco não sumir no tema claro. É decorativo (`alt=""`, `aria-hidden`): o nome do banco ou a descrição já estão em texto ao lado. "Ocultar valores" não esconde logos.
+- **Na transação** (lista, caixa "Para revisar" e cabeçalho do detalhe): o logo do estabelecimento ocupa o lugar do ícone da categoria. Sem estabelecimento reconhecido, fica o ícone da categoria; transferência fica sempre com as setas. A descrição do banco continua sendo o título.
+- **Selo do banco:** 16 px (40% do ícone), no canto inferior direito, com anel de 2 px na cor `card`. Aparece também sobre o ícone da categoria. Conta sem marca ("Dinheiro" e banco fora do catálogo) não tem selo. No modo "Selecionar" do celular, sai junto com o ícone.
+- **No card do banco em Contas:** o logo no lugar do ícone `landmark` e uma **faixa de 4 px no topo**, na cor do banco. Banco sem marca fica com o ícone genérico e sem faixa.
+- **Onde a cor de marca pode aparecer:** só dentro do avatar e na faixa. Nunca em texto, fundo de card, botão ou gráfico. O nome do banco continua na cor normal do texto. Cartão inteiro colorido, como no Pluggy Passport, foi descartado.
+- **As cores ficam no catálogo** (`lib/brands/brands.ts`), aplicadas por `style`, nunca em `components/` ou `features/` (o `check:tokens` barra hex lá).
+- **Contraste:** logo e faixa são decorativos, então não entram nos 4,5:1 de texto. A faixa precisa de pelo menos 1,5:1 contra o `card` nos dois temas para ser vista; o teste `brands.test.ts` confere cada banco.
+- **Na dúvida, sem logo.** Um logo errado confunde mais do que nenhum: o reconhecimento é conservador e marca desconhecida pelo front cai no ícone padrão.
+
 ## Movimento
 
 - Transições de 150 a 200 ms com `ease-out`: hover, abrir menus, trocar de aba.
@@ -496,7 +509,7 @@ A base é o shadcn/ui, com os tokens deste documento. Os componentes do Valora s
 | Botão | `Button` | Variantes: primária, secundária (mint), contorno, fantasma, destrutiva. Altura padrão de 44 px, `radius-md`, fonte 600. Botões só com ícone (menu, ocultar valores) são redondos (`full`) |
 | Card de saldo | `Card` | Valor em `display`, variação, gráfico pequeno, botão de ocultar valores |
 | Card de resumo | `Card` | Título no estilo `label` com ícone em `primary`; valor em `value-lg` |
-| Item de transação | — | Bolinha com ícone da categoria; descrição em até duas linhas (reticências só depois da segunda); "categoria · conta" em `muted-foreground` (abaixo de 360 px, só a categoria); valor à direita com `tabular-nums`; parcela ("3/10") como badge; transação manual com o badge "Manual"; possível duplicata com o badge de aviso |
+| Item de transação | — | Logo do estabelecimento ou bolinha com ícone da categoria, com o selo do banco ([Marcas](#marcas)); descrição em até duas linhas (reticências só depois da segunda); "categoria · conta" em `muted-foreground` (abaixo de 360 px, só a categoria); valor à direita com `tabular-nums`; parcela ("3/10") como badge; transação manual com o badge "Manual"; possível duplicata com o badge de aviso |
 | Cabeçalho de dia | — | "Hoje", "Ontem", "seg., 3 de nov." e o total do dia à direita. Com o filtro "Transferências" (que daria sempre R$ 0,00), a quantidade do dia: "1 transferência", "3 transferências" |
 | Barra de orçamento | `Progress` | Trilho, preenchimento na cor do status, ícone e texto do status |
 | Lista de categorias | — | Barras horizontais numa cor só (veja acima) |
@@ -575,6 +588,7 @@ Erros aparecem embaixo do campo, em `destructive`, em linguagem simples ("Inform
 | Endereço sem rota | Página em tela cheia, sem menu: "404" em destaque (`type-display`, `primary`), "Página não encontrada", "Esta página não existe" e um único botão **Ir para o Início**. Não mostra o endereço digitado |
 | Conexão com banco caída | Faixa com o banco afetado e o caminho para reconectar no Meu Pluggy |
 | Banco removido do Meu Pluggy ou fora da lista de sincronização | Faixa `warning-surface` com ícone e texto que diz a causa ("foi removido do Meu Pluggy" / "saiu da lista de sincronização") e o botão **Remover do Valora** (botão normal, fora do link, com confirmação; vermelho só para excluir, e arquivar se desfaz). Nos celulares estreitos o botão desce para a linha de baixo, com a largura toda |
+| Card do banco (Contas) | `Card` | Logo do banco e faixa de 4 px na cor dele ([Marcas](#marcas)), nome, status e, abaixo, o resumo do que o banco tem: ícones `landmark` (contas correntes e poupanças), `credit-card` (cartões) e `trending-up` (investimentos com saldo), cada um com o número em `tabular-nums`. Tipo com zero não aparece. Cada item é um botão com tooltip ("2 cartões") que abre com o mouse, o foco e o toque, e com o mesmo texto para leitor de tela |
 | Bancos arquivados | Seção recolhida **Arquivados (n)** no fim da tela Contas, com o nome, as contas e a última sincronização de cada banco e o botão **Reativar**. Só aparece quando há arquivados; carregando mostra um skeleton e, com erro, "Tentar de novo" sem derrubar o resto |
 | Funcionalidade ainda não pronta | Tela de demonstração com o selo **"Demonstração"** bem visível, nunca dados falsos parecendo reais |
 
