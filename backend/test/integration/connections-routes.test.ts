@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { accounts, connections, transactions } from '../../src/db/schema.js';
 import { buildTestApp, type TestApp } from '../helpers/test-app.js';
-import { insertAccountWith, insertConnection, transactionValues } from './fixtures.js';
+import {
+  insertAccountWith,
+  insertConnection,
+  insertInvestmentWith,
+  transactionValues,
+} from './fixtures.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
 
 const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
@@ -132,6 +137,44 @@ describe('PATCH /api/v1/connections/:id', () => {
 });
 
 describe('GET /api/v1/connections', () => {
+  async function insertInvestments(connectionId: string, balances: readonly number[]) {
+    await Promise.all(
+      balances.map((balanceCents) => insertInvestmentWith(database.db, connectionId, balanceCents)),
+    );
+  }
+
+  it('should_count_only_investments_with_balance_when_some_position_is_closed', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db, { pluggyItemId: 'item-1' });
+    await insertInvestments(connectionId, [100000, 200000, 300000, 400000, 500000, 0]);
+    // Act
+    const body = await getConnections();
+    // Assert
+    expect(body.items[0].investmentsCount).toBe(5);
+  });
+
+  it('should_count_zero_investments_when_bank_has_none', async () => {
+    // Arrange
+    await insertConnection(database.db, { pluggyItemId: 'item-1' });
+    // Act
+    const body = await getConnections();
+    // Assert
+    expect(body.items[0].investmentsCount).toBe(0);
+  });
+
+  it('should_count_investments_of_archived_bank_when_archived_is_true', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db, {
+      pluggyItemId: 'item-1',
+      archivedAt: new Date('2026-11-01T10:00:00Z'),
+    });
+    await insertInvestments(connectionId, [100000, 200000]);
+    // Act
+    const body = await getConnections('?archived=true');
+    // Assert
+    expect(body.items[0].investmentsCount).toBe(2);
+  });
+
   it('should_list_only_active_banks_by_default', async () => {
     // Arrange
     await bankWithAccountAndTransactions('item-1');
