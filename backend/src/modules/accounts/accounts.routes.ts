@@ -19,6 +19,7 @@ const accountResponseSchema = z.object({
     .object({
       id: z.uuid(),
       institutionName: z.string(),
+      brandId: z.string().nullable(),
       status: z.enum(CONNECTION_STATUSES),
       statusDetail: z.string().nullable(),
       lastSyncedAt: z.iso.datetime().nullable(),
@@ -52,6 +53,7 @@ function toAccountResponse(account: AccountRecord): z.infer<typeof accountRespon
     connection: account.connection && {
       id: account.connection.id,
       institutionName: account.connection.institutionName,
+      brandId: account.connection.brandId,
       status: account.connection.status,
       statusDetail: account.connection.statusDetail,
       lastSyncedAt: account.connection.lastSyncedAt?.toISOString() ?? null,

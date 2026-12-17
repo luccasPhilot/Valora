@@ -2,7 +2,15 @@ import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DbExecutor } from '../../db/database.js';
-import { accounts, categories, tags, transactions, transactionTags } from '../../db/schema.js';
+import {
+  accounts,
+  categories,
+  connections,
+  tags,
+  transactions,
+  transactionTags,
+} from '../../db/schema.js';
+import { matchInstitutionBrand, matchMerchantBrand } from '../brands/brand-matcher.js';
 import {
   buildConditions,
   type TransactionFilters,
@@ -56,7 +64,11 @@ export interface TransactionRecord {
     readonly id: string;
     readonly name: string;
     readonly type: z.infer<typeof accountTypeSchema>;
+    /** A marca do banco da conta, ou nulo (conta "Dinheiro" ou banco fora do catálogo). */
+    readonly brandId: string | null;
   };
+  /** O estabelecimento reconhecido pela descrição ou pelo `merchant` do Pluggy, ou nulo. */
+  readonly merchantBrandId: string | null;
   readonly installmentNumber: number | null;
   readonly installmentTotal: number | null;
   /** Na transação do banco marcada como possível duplicata: o id da manual parecida. */
@@ -92,13 +104,28 @@ function selectTransactions(db: DbExecutor) {
       accountId: accounts.id,
       accountName: accounts.name,
       accountType: accounts.type,
+      institutionName: connections.institutionName,
+      // Só os dois nomes do estabelecimento: o resto do `raw` nunca sai do banco.
+      merchantName: sql<string | null>`${transactions.raw}->'merchant'->>'name'`,
+      merchantBusinessName: sql<string | null>`${transactions.raw}->'merchant'->>'businessName'`,
     })
     .from(transactions)
     .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+    .leftJoin(connections, eq(connections.id, accounts.connectionId))
     .leftJoin(categories, eq(categories.id, transactions.categoryId));
 }
 
 type TransactionRow = Awaited<ReturnType<typeof selectTransactions>>[number];
+
+// Transferência (pagamento de fatura, aplicação) não ganha logo de estabelecimento: o selo já mostra o banco.
+function merchantBrandIdOf(row: TransactionRow): string | null {
+  if (row.categoryKind === 'transfer') return null;
+  const evidence = {
+    description: row.description,
+    merchantNames: [row.merchantName, row.merchantBusinessName],
+  };
+  return matchMerchantBrand(evidence)?.id ?? null;
+}
 
 function toRecord(row: TransactionRow): TransactionRecord {
   return {
@@ -122,7 +149,12 @@ function toRecord(row: TransactionRow): TransactionRecord {
       id: row.accountId,
       name: row.accountName,
       type: accountTypeSchema.parse(row.accountType),
+      brandId:
+        row.institutionName === null
+          ? null
+          : (matchInstitutionBrand(row.institutionName)?.id ?? null),
     },
+    merchantBrandId: merchantBrandIdOf(row),
     installmentNumber: row.installmentNumber,
     installmentTotal: row.installmentTotal,
     possibleDuplicateOfId: row.possibleDuplicateOfId,
