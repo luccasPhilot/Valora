@@ -168,6 +168,7 @@ Regras em [produto](01-produto.md#lançamento-manual).
 - [x] Variação do patrimônio no card de saldo do Início.
 - [x] **Investimentos manuais:** INCO, Binance e corretoras fora do Open Finance, com o valor informado à mão e a foto diária gravada pela sincronização.
 - [x] **Logos e nomes curtos de bancos e estabelecimentos** (`brand-logos`): nome curto do banco como no Pluggy ("Santander"), logo do estabelecimento com o selo do banco nas transações, logo e faixa na cor do banco em Contas, e o resumo de contas, cartões e investimentos de cada banco.
+- [x] **Nome curto nas contas correntes e poupanças** (`short-account-names`): a conta corrente aparece como "Santander", e não com a razão social, em Contas, Transações, filtros e metas. Cartões ficam com o nome do produto.
 
 **Pronto quando:**
 - o patrimônio total confere com a soma dos bancos e corretoras;
