@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { accounts, balanceSnapshots, transactions } from '../../src/db/schema.js';
+import { accounts, balanceSnapshots, connections, transactions } from '../../src/db/schema.js';
 import { ConnectionsRepository } from '../../src/modules/connections/connections.repository.js';
 import { SyncRunsRepository } from '../../src/modules/sync/sync-runs.repository.js';
 import { subtractDays, todayInSaoPaulo } from '../../src/shared/dates.js';
@@ -25,6 +25,15 @@ import { connectTestDatabase, truncateAllTables } from './test-database.js';
 let harness: SyncHarness;
 
 const MS_PER_DAY = 86_400_000;
+
+/** O nome do banco vem da primeira conta `BANK` do item, como no Meu Pluggy. */
+function renameBankAccount(itemId: string, name: string): void {
+  const bankAccount = fixtureOf(harness.fixtures, itemId).accounts.find(
+    (account) => account.type === 'BANK',
+  );
+  if (!bankAccount) throw new Error(`Teste: item ${itemId} não tem conta BANK nas fixtures`);
+  bankAccount.name = name;
+}
 
 function addDaysTo(instant: Date, days: number): Date {
   return new Date(instant.getTime() + days * MS_PER_DAY);
@@ -101,6 +110,32 @@ describe('primeira sincronização', () => {
     });
   });
 
+  it('should_save_pluggy_short_name_when_bank_account_name_is_in_brand_catalog', async () => {
+    // Arrange
+    renameBankAccount('item-1', 'Banco Santander Pessoa Física');
+    renameBankAccount('item-2', 'PICPAY INSTITUIÇÃO DE PAGAMENTO S.A');
+    renameBankAccount('item-3', 'BANCO INTER');
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const names = await Promise.all(
+      ['item-1', 'item-2', 'item-3'].map(
+        async (itemId) => (await connectionOf(harness.database, itemId)).institutionName,
+      ),
+    );
+    expect(names).toEqual(['Santander', 'PicPay', 'Inter']);
+  });
+
+  it('should_keep_trimmed_account_name_when_bank_is_not_in_brand_catalog', async () => {
+    // Arrange
+    renameBankAccount('item-2', ' Cooperativa Exemplo ');
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const connection = await connectionOf(harness.database, 'item-2');
+    expect(connection.institutionName).toBe('Cooperativa Exemplo');
+  });
+
   it('should_save_open_finance_transactions_without_effective_category_when_inserted', async () => {
     // Arrange
     const pending = newestTransaction(fixtureOf(harness.fixtures, 'item-2'), 'PENDING');
@@ -118,6 +153,21 @@ describe('primeira sincronização', () => {
 });
 
 describe('sincronização seguinte', () => {
+  it('should_replace_long_institution_name_when_connection_was_saved_before_brand_catalog', async () => {
+    // Arrange
+    renameBankAccount('item-3', 'Banco Sofisa S.A.');
+    await runSync(harness.syncService);
+    await harness.database.db
+      .update(connections)
+      .set({ institutionName: 'Banco Sofisa S.A.' })
+      .where(eq(connections.pluggyItemId, 'item-3'));
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const connection = await connectionOf(harness.database, 'item-3');
+    expect(connection.institutionName).toBe('Banco Sofisa');
+  });
+
   it('should_not_create_rows_when_sync_runs_twice_without_changes', async () => {
     // Arrange
     await runSync(harness.syncService);
