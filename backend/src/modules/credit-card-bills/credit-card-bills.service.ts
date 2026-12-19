@@ -1,5 +1,5 @@
 import { addMonthsKeepingDay, todayInSaoPaulo } from '../../shared/dates.js';
-import { applyCardPayments, oldestClosingDate } from './bill-payments.js';
+import { applyCardPayments, findBillsPaidByDebit, oldestClosingDate } from './bill-payments.js';
 import { type BillView, fallbackCurrentBill, selectBills } from './bill-selection.js';
 import type {
   CardBill,
@@ -58,17 +58,29 @@ export class CreditCardBillsService {
     );
   }
 
-  /** As faturas de cada cartão, com o valor pago já considerando o extrato dele. */
-  private async findBillsByCard(accountIds: readonly string[]): Promise<Map<string, CardBill[]>> {
-    const bills = await this.deps.repository.findBills(accountIds);
+  /** As faturas de cada cartão, com o valor pago já considerando o extrato dele e a conta do banco. */
+  private async findBillsByCard(cardIds: readonly string[]): Promise<Map<string, CardBill[]>> {
+    const { repository } = this.deps;
+    // O débito pode ter pago um cartão oculto do mesmo banco: ele também entra na comparação.
+    const accountIds = await repository.findCardIdsOfSameBanks(cardIds);
+    const bills = await repository.findBills(accountIds);
+    const billsByCard = groupByAccount(bills);
     const afterDate = oldestClosingDate(bills);
-    const payments =
-      afterDate === null ? [] : await this.deps.repository.findPayments(accountIds, afterDate);
+    if (afterDate === null) return billsByCard;
+    const [payments, debits] = await Promise.all([
+      repository.findPayments(accountIds, afterDate),
+      repository.findAccountDebits(accountIds, afterDate),
+    ]);
     const paymentsByCard = groupByAccount(payments);
+    const debitedBillIds = findBillsPaidByDebit(billsByCard, debits);
     return new Map(
-      [...groupByAccount(bills)].map(([accountId, cardBills]) => [
+      [...billsByCard].map(([accountId, cardBills]) => [
         accountId,
-        applyCardPayments(cardBills, paymentsByCard.get(accountId) ?? []),
+        applyCardPayments(cardBills, paymentsByCard.get(accountId) ?? []).map((bill) =>
+          debitedBillIds.has(bill.id)
+            ? { ...bill, paidCents: Math.max(bill.paidCents, bill.totalCents) }
+            : bill,
+        ),
       ]),
     );
   }

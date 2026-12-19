@@ -60,6 +60,8 @@ export interface TransactionRecord {
     readonly kind: z.infer<typeof categoryKindSchema>;
   } | null;
   readonly categorySource: z.infer<typeof categorySourceSchema>;
+  /** Revisada pelo app (regra ou descrição conhecida), não por você. */
+  readonly isAutoReviewed: boolean;
   readonly account: {
     readonly id: string;
     readonly name: string;
@@ -92,6 +94,7 @@ function selectTransactions(db: DbExecutor) {
       status: transactions.status,
       source: transactions.source,
       categorySource: transactions.categorySource,
+      isAutoReviewed: transactions.isAutoReviewed,
       installmentNumber: transactions.installmentNumber,
       installmentTotal: transactions.installmentTotal,
       possibleDuplicateOfId: transactions.possibleDuplicateOfId,
@@ -145,6 +148,7 @@ function toRecord(row: TransactionRow): TransactionRecord {
             kind: categoryKindSchema.parse(row.categoryKind),
           },
     categorySource: categorySourceSchema.parse(row.categorySource),
+    isAutoReviewed: row.isAutoReviewed,
     account: {
       id: row.accountId,
       name: row.accountName,
@@ -160,6 +164,17 @@ function toRecord(row: TransactionRow): TransactionRecord {
     possibleDuplicateOfId: row.possibleDuplicateOfId,
     note: row.note,
     tags: transactionTagsSchema.parse(row.tags),
+  };
+}
+
+/** A escolha é sua: revisa e tira a marca de revisão automática. */
+function userCategoryChange(categoryId: string) {
+  return {
+    categoryId,
+    categorySource: 'user',
+    reviewedAt: sql`now()`,
+    isAutoReviewed: false,
+    updatedAt: new Date(),
   };
 }
 
@@ -194,7 +209,7 @@ export class TransactionsQueryRepository {
   async setUserCategory(transactionId: string, categoryId: string): Promise<boolean> {
     const rows = await this.db
       .update(transactions)
-      .set({ categoryId, categorySource: 'user', reviewedAt: sql`now()`, updatedAt: new Date() })
+      .set(userCategoryChange(categoryId))
       .where(eq(transactions.id, transactionId))
       .returning({ id: transactions.id });
     return rows.length > 0;
@@ -210,7 +225,7 @@ export class TransactionsQueryRepository {
   ): Promise<number> {
     const rows = await this.db
       .update(transactions)
-      .set({ categoryId, categorySource: 'user', reviewedAt: sql`now()`, updatedAt: new Date() })
+      .set(userCategoryChange(categoryId))
       .where(inArray(transactions.id, [...transactionIds]))
       .returning({ id: transactions.id });
     return rows.length;

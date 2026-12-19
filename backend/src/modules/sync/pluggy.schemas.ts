@@ -69,7 +69,9 @@ export const pluggyCreditCardBillSchema = z.object({
   billClosingDate: z.coerce.date().nullish(),
   totalAmount: z.number(),
   minimumPaymentAmount: z.number().nullish(),
-  payments: z.array(z.object({ amount: z.number() })).nullish(),
+  payments: z
+    .array(z.object({ amount: z.number(), paymentDate: z.coerce.date().nullish() }))
+    .nullish(),
 });
 
 export const pluggyPageSchema = z.object({

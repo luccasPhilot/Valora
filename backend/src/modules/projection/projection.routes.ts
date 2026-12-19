@@ -20,6 +20,7 @@ const projectionResponseSchema = z.object({
     z.object({
       type: z.enum(['planned_income', 'planned_expense', 'bill']),
       date: isoDateSchema,
+      dueDate: isoDateSchema,
       description: z.string(),
       amountCents: centsSchema,
       isOverdue: z.boolean(),

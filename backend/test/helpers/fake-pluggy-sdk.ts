@@ -44,6 +44,10 @@ interface BillFixtureOptions {
   readonly dueTime?: string;
   readonly totalAmount: number;
   readonly paidAmounts?: readonly number[];
+  /** AAAA-MM-DD. Sem ela, os pagamentos vêm sem data. */
+  readonly paymentDate?: string;
+  /** AAAA-MM-DD */
+  readonly closingDate?: string;
 }
 
 /** Fatura sintética no formato do Pluggy (valores em reais, datas ISO), para os testes. */
@@ -52,12 +56,13 @@ export function buildBillFixture(options: BillFixtureOptions): PluggyBillFixture
     id: options.id,
     accountId: options.accountId,
     dueDate: `${options.dueDate}T${options.dueTime ?? '00:00:00'}.000Z`,
-    billClosingDate: null,
+    billClosingDate: options.closingDate ? `${options.closingDate}T00:00:00.000Z` : null,
     totalAmount: options.totalAmount,
     minimumPaymentAmount: null,
     payments: (options.paidAmounts ?? []).map((amount, index) => ({
       id: `${options.id}-pay-${String(index + 1)}`,
       amount,
+      ...(options.paymentDate ? { paymentDate: `${options.paymentDate}T00:00:00.000Z` } : {}),
     })),
   };
 }

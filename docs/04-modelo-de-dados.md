@@ -103,7 +103,8 @@ O que sai quando `archived_at` está preenchido: as contas (e o saldo, as fatura
 | `raw` | jsonb | nulo em transação manual |
 | `note` | text | nota livre do usuário, qualquer origem; `CHECK` de até 500 caracteres; nulo sem nota (texto vazio é gravado como nulo). A sincronização nunca a altera |
 | `note_normalized` | text | a nota em maiúsculas e sem acento, para a busca; nulo sem nota |
-| `reviewed_at` | timestamptz | quando foi revisada; nulo = na caixa "Para revisar". A sincronização insere nulo e nunca muda numa transação existente; lançar à mão, trocar a categoria e marcar como revisada gravam. A postada que substitui uma pendente herda o valor da pendente |
+| `reviewed_at` | timestamptz | quando foi revisada; nulo = na caixa "Para revisar". A sincronização insere nulo, preenche nas recém-inseridas que se encaixam na revisão automática e nunca muda numa transação existente; lançar à mão, trocar a categoria e marcar como revisada gravam. A postada que substitui uma pendente herda a revisão que você deu a ela |
+| `is_auto_reviewed` | boolean | `true` quando quem revisou foi o app; padrão `false`. Trocar a categoria volta para `false` |
 | `created_at`, `updated_at` | timestamptz | |
 
 Índices: (`account_id`, `date`), (`category_id`, `date`), (`date`), (`source`) e o parcial (`date`) onde `reviewed_at` é nulo (`transactions_unreviewed_idx`). Na migration que criou `reviewed_at`, todas as transações que já existiam ficaram revisadas.
@@ -241,7 +242,7 @@ Um mês sem orçamento pode copiar o do mês anterior com uma ação na tela.
 | `due_date` | date | vencimento |
 | `closing_date` | date | fechamento informado pelo Pluggy; pode ser nulo |
 | `total_cents` | bigint | |
-| `paid_cents` | bigint | soma dos pagamentos da fatura (`payments[].amount`); padrão 0. Nem todo banco informa: o valor pago exibido é completado na leitura pelo [extrato do cartão](01-produto.md#projeção-do-fim-do-mês) |
+| `paid_cents` | bigint | soma dos pagamentos da fatura (`payments[].amount`), sem os de data até o fechamento, que são da fatura anterior; padrão 0. Nem todo banco informa: o valor pago exibido é completado na leitura pelo [extrato do cartão e pela conta do mesmo banco](01-produto.md#projeção-do-fim-do-mês) |
 | `minimum_payment_cents` | bigint | |
 | `raw` | jsonb | |
 

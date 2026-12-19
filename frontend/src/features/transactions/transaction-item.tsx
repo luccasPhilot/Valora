@@ -8,7 +8,7 @@ import { formatDate } from '@/lib/format';
 
 import { isTransfer } from './day-groups';
 import { AnnotationMarks, hasAnnotationMarks } from './transaction-annotation-marks';
-import { hasOriginBadges, OriginBadges } from './transaction-badges';
+import { AutoReviewedMark, hasOriginBadges, OriginBadges } from './transaction-badges';
 import { TransactionIcon } from './transaction-icon';
 
 const UNCATEGORIZED_LABEL = 'Sem categoria';
@@ -114,9 +114,12 @@ function StackedRow(props: RowProps) {
           {/* Abaixo de 360 px a conta sai: a linha fica só com a categoria. */}
           <span className="max-[359px]:hidden"> · {transaction.account.name}</span>
         </span>
-        {hasOriginBadges(transaction) || hasAnnotationMarks(transaction) ? (
+        {hasOriginBadges(transaction) ||
+        hasAnnotationMarks(transaction) ||
+        transaction.isAutoReviewed ? (
           <span className="mt-1 flex flex-wrap items-center gap-1">
             <OriginBadges transaction={transaction} />
+            {transaction.isAutoReviewed ? <AutoReviewedMark /> : null}
             <AnnotationMarks transaction={transaction} />
           </span>
         ) : null}
@@ -151,6 +154,7 @@ function ColumnsRow(props: RowProps) {
         <span className="truncate text-sm font-medium">{transaction.description}</span>
         <InstallmentBadge transaction={transaction} />
         <OriginBadges transaction={transaction} />
+        {transaction.isAutoReviewed ? <AutoReviewedMark /> : null}
         <AnnotationMarks transaction={transaction} />
       </span>
       <span className="truncate text-sm">{categoryLabel(transaction)}</span>

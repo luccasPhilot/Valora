@@ -1,4 +1,4 @@
-import { Copy, PencilLine, Tag } from 'lucide-react';
+import { CheckCheck, Copy, PencilLine, Tag } from 'lucide-react';
 
 import type { Transaction } from '@/lib/api/transactions';
 
@@ -31,6 +31,21 @@ export function UncategorizedBadge() {
     <span className={`${BADGE_BASE_CLASSES} bg-muted text-foreground`}>
       <Tag className="size-3" aria-hidden="true" />
       Sem categoria
+    </span>
+  );
+}
+
+export const AUTO_REVIEWED_LABEL = 'Revisada automaticamente';
+
+/** Só o ícone, neutro: metade da lista pode ter a marca. O texto por extenso fica no detalhe. */
+export function AutoReviewedMark() {
+  return (
+    <span
+      title={AUTO_REVIEWED_LABEL}
+      className="inline-flex shrink-0 items-center text-muted-foreground"
+    >
+      <CheckCheck className="size-4" aria-hidden="true" />
+      <span className="sr-only">{AUTO_REVIEWED_LABEL}</span>
     </span>
   );
 }

@@ -31,6 +31,8 @@ export const transactionSchema = z.object({
     })
     .nullable(),
   categorySource: z.enum(['user', 'rule', 'pluggy', 'none']),
+  /** Revisada pelo app (regra sua ou descrição conhecida), sem passar por "Para revisar". */
+  isAutoReviewed: z.boolean(),
   account: z.object({
     id: z.uuid(),
     name: z.string(),

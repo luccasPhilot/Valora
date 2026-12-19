@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creditCardBills, transactions } from '../../src/db/schema.js';
 import { buildTestApp, type TestApp } from '../helpers/test-app.js';
 import {
+  insertAccountTransferCategory,
   insertAccountWith,
   insertCardPaymentCategory,
   insertCategoryOfKind,
@@ -177,14 +178,105 @@ describe('GET /api/v1/credit-card-bills paid on the card statement', () => {
     expect(currentBill.status).toBe('overdue');
   });
 
-  it('should_keep_the_bill_overdue_when_only_the_checking_account_shows_the_payment', async () => {
+  it('should_pay_the_bill_when_the_card_entry_came_as_an_account_transfer', async () => {
     // Arrange
     const accountId = await insertCard();
-    const checkingId = await insertAccountWith(database.db, { type: 'checking' });
     await insertUnreportedBill(accountId);
-    await insertStatementEntry(checkingId, { amountCents: -100000 });
+    const categoryId = await insertAccountTransferCategory(database.db);
+    await insertStatementEntry(accountId, { categoryId });
     // Act
     const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill.status).toBe('paid');
+  });
+});
+
+describe('GET /api/v1/credit-card-bills paid from the bank account', () => {
+  async function insertBankWithCard() {
+    const connectionId = await insertConnection(database.db, { institutionName: 'Banco A' });
+    const cardId = await insertAccountWith(database.db, {
+      connectionId,
+      type: 'credit_card',
+      name: 'Cartão Visa',
+      balanceCents: 0,
+    });
+    const checkingId = await insertAccountWith(database.db, { connectionId, type: 'checking' });
+    await insertUnreportedBill(cardId);
+    return { connectionId, cardId, checkingId };
+  }
+
+  it('should_pay_the_bill_when_the_same_bank_debited_the_exact_total', async () => {
+    // Arrange
+    const { cardId, checkingId } = await insertBankWithCard();
+    await insertStatementEntry(checkingId, { amountCents: -100000, status: 'posted' });
+    // Act
+    const currentBill = await getCurrentBill(cardId);
+    // Assert
+    expect(currentBill).toMatchObject({ id: null, status: 'paid' });
+  });
+
+  it('should_keep_the_bill_overdue_when_the_debit_has_another_amount', async () => {
+    // Arrange
+    const { cardId, checkingId } = await insertBankWithCard();
+    await insertStatementEntry(checkingId, { amountCents: -99999 });
+    // Act
+    const currentBill = await getCurrentBill(cardId);
+    // Assert
+    expect(currentBill).toMatchObject({ paidCents: 0, status: 'overdue' });
+  });
+
+  it('should_keep_the_bill_overdue_when_the_debit_is_in_another_category', async () => {
+    // Arrange
+    const { cardId, checkingId } = await insertBankWithCard();
+    const categoryId = await insertAccountTransferCategory(database.db);
+    await insertStatementEntry(checkingId, { amountCents: -100000, categoryId });
+    // Act
+    const currentBill = await getCurrentBill(cardId);
+    // Assert
+    expect(currentBill.status).toBe('overdue');
+  });
+
+  it('should_keep_the_bill_overdue_when_the_debit_is_in_another_bank', async () => {
+    // Arrange
+    const { cardId } = await insertBankWithCard();
+    const connectionId = await insertConnection(database.db, { institutionName: 'Banco B' });
+    const otherCheckingId = await insertAccountWith(database.db, { connectionId });
+    await insertStatementEntry(otherCheckingId, { amountCents: -100000 });
+    // Act
+    const currentBill = await getCurrentBill(cardId);
+    // Assert
+    expect(currentBill.status).toBe('overdue');
+  });
+
+  it('should_keep_both_bills_overdue_when_one_debit_fits_two_cards_of_the_bank', async () => {
+    // Arrange
+    const { connectionId, cardId, checkingId } = await insertBankWithCard();
+    const otherCardId = await insertAccountWith(database.db, {
+      connectionId,
+      type: 'credit_card',
+      name: 'Cartão Master',
+    });
+    await insertUnreportedBill(otherCardId);
+    await insertStatementEntry(checkingId, { amountCents: -100000 });
+    // Act
+    const bills = [await getCurrentBill(cardId), await getCurrentBill(otherCardId)];
+    // Assert
+    expect(bills.map((bill) => bill.status)).toEqual(['overdue', 'overdue']);
+  });
+
+  it('should_keep_the_bill_overdue_when_the_debit_also_fits_a_hidden_card_of_the_bank', async () => {
+    // Arrange
+    const { connectionId, cardId, checkingId } = await insertBankWithCard();
+    const hiddenCardId = await insertAccountWith(database.db, {
+      connectionId,
+      type: 'credit_card',
+      name: 'Cartão Master',
+      isHidden: true,
+    });
+    await insertUnreportedBill(hiddenCardId);
+    await insertStatementEntry(checkingId, { amountCents: -100000 });
+    // Act
+    const currentBill = await getCurrentBill(cardId);
     // Assert
     expect(currentBill.status).toBe('overdue');
   });

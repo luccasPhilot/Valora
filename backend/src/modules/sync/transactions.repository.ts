@@ -30,7 +30,7 @@ const HAS_CHANGED = sql`(
 export interface VanishedPending extends ReplacementTransaction {
   /** Nula quando a decisão não inclui a categoria (só a previsão ou a revisão). */
   readonly userCategoryId: string | null;
-  /** Nula quando a pendente ainda estava para revisar. */
+  /** Nula quando a pendente estava para revisar ou só tinha a revisão automática. */
   readonly reviewedAt: Date | null;
 }
 
@@ -93,7 +93,8 @@ export class TransactionsRepository {
   /** Pendentes que sumiram com categoria escolhida pelo usuário, previsão vinculada ou revisão. */
   async findVanishedPendingWithDecision(scope: VanishedPendingScope): Promise<VanishedPending[]> {
     const isUserCategory = eq(transactions.categorySource, 'user');
-    const isReviewed = isNotNull(transactions.reviewedAt);
+    // A revisão automática não é decisão do usuário: a postada é avaliada por conta própria.
+    const isReviewedByUser = sql`(${isNotNull(transactions.reviewedAt)} and not ${transactions.isAutoReviewed})`;
     // Nota e etiqueta também são decisão do usuário: a pendente espera pela postada.
     const hasAnnotation = sql`(${transactions.note} is not null or exists (
       select 1 from ${transactionTags} where ${transactionTags.transactionId} = ${transactions.id}
@@ -108,16 +109,18 @@ export class TransactionsRepository {
         categoryId: transactions.categoryId,
         categorySource: transactions.categorySource,
         reviewedAt: transactions.reviewedAt,
+        isAutoReviewed: transactions.isAutoReviewed,
       })
       .from(transactions)
       .where(
         and(
           vanishedPendingFilter(scope),
-          sql`(${isUserCategory} or ${hasOccurrence} or ${isReviewed} or ${hasAnnotation})`,
+          sql`(${isUserCategory} or ${hasOccurrence} or ${isReviewedByUser} or ${hasAnnotation})`,
         ),
       );
-    return rows.map(({ categoryId, categorySource, ...row }) => ({
+    return rows.map(({ categoryId, categorySource, reviewedAt, isAutoReviewed, ...row }) => ({
       ...row,
+      reviewedAt: isAutoReviewed ? null : reviewedAt,
       userCategoryId: categorySource === 'user' ? categoryId : null,
     }));
   }
@@ -146,7 +149,7 @@ export class TransactionsRepository {
   async carryUserCategory(postedId: string, categoryId: string): Promise<void> {
     await this.db
       .update(transactions)
-      .set({ categoryId, categorySource: 'user', updatedAt: sql`now()` })
+      .set({ categoryId, categorySource: 'user', isAutoReviewed: false, updatedAt: sql`now()` })
       .where(and(eq(transactions.id, postedId), ne(transactions.categorySource, 'user')));
   }
 

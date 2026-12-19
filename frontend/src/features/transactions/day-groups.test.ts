@@ -14,6 +14,7 @@ function transaction(overrides: Partial<Transaction>): Transaction {
     source: 'open_finance',
     category: null,
     categorySource: 'none',
+    isAutoReviewed: false,
     account: { id: crypto.randomUUID(), name: 'Conta', type: 'checking', brandId: null },
     merchantBrandId: null,
     installmentNumber: null,

@@ -30,6 +30,8 @@ export interface ProjectionEvent {
   readonly type: ProjectionEventType;
   /** Dia em que o valor é aplicado: hoje, se a data prevista já passou. */
   readonly date: string;
+  /** Data original, prevista ou de vencimento: num atrasado, é anterior a `date`. */
+  readonly dueDate: string;
   readonly description: string;
   /** Com sinal: negativo = sai dinheiro. */
   readonly amountCents: number;
@@ -68,6 +70,7 @@ function toOccurrenceEvent(occurrence: ProjectionOccurrence, today: string): Pro
   return {
     type: occurrence.amountCents > 0 ? 'planned_income' : 'planned_expense',
     date: occurrence.date < today ? today : occurrence.date,
+    dueDate: occurrence.date,
     description: occurrence.description,
     amountCents: occurrence.amountCents,
     isOverdue: occurrence.date < today,
@@ -80,6 +83,7 @@ function toBillEvent(bill: ProjectionBill, today: string): ProjectionEvent {
   return {
     type: 'bill',
     date: bill.dueDate < today ? today : bill.dueDate,
+    dueDate: bill.dueDate,
     description: bill.description,
     amountCents: -unpaidCents,
     isOverdue: bill.dueDate < today,

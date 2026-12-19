@@ -23,7 +23,7 @@ function EventRow({ event }: { event: ProjectionEvent }) {
   return (
     <tr className="border-t align-top">
       <td className="py-3 pr-3 text-sm whitespace-nowrap tabular-nums">
-        {formatIsoDayMonth(event.date)}
+        {formatIsoDayMonth(event.dueDate)}
       </td>
       <td className="min-w-0 py-3 pr-3">
         <span className="block text-sm font-medium break-words">{event.description}</span>

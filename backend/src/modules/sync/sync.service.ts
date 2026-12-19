@@ -427,7 +427,7 @@ export class SyncService {
     return { billsByAccount, billsFailed };
   }
 
-  // Ordem: contas e fotos → transações → categorias → investimentos e fotos → faturas → conexão sincronizada.
+  // Ordem: contas e fotos → transações → categorias → revisão automática → investimentos e fotos → faturas → conexão sincronizada.
   private saveItemData({ connection, overview, data, window }: ItemSave): Promise<SyncStats> {
     const today = todayInSaoPaulo(this.deps.now());
     return this.deps.unitOfWork.run(async (repositories) => {
@@ -437,7 +437,7 @@ export class SyncService {
         data,
         today,
       });
-      const transactionStats = await saveTransactions(repositories, {
+      const { stats: transactionStats, insertedIds } = await saveTransactions(repositories, {
         accountIds,
         data,
         window,
@@ -445,6 +445,7 @@ export class SyncService {
         logger: this.deps.logger,
       });
       await repositories.categorizer.categorizeConnection(connection.id);
+      await repositories.autoReviewer.reviewInserted(insertedIds);
       const investmentCount = await saveInvestments(repositories, {
         connectionId: connection.id,
         overview,
@@ -558,11 +559,17 @@ async function saveBills(
   return billCount;
 }
 
+interface SavedTransactions {
+  readonly stats: SyncStats;
+  readonly insertedIds: readonly string[];
+}
+
 async function saveTransactions(
   repositories: ItemRepositories,
   { accountIds, data, window, today, logger }: TransactionsSave,
-): Promise<SyncStats> {
+): Promise<SavedTransactions> {
   let stats = EMPTY_STATS;
+  const insertedIds: string[] = [];
   for (const [pluggyAccountId, transactions] of data.transactionsByAccount) {
     const accountId = idOf(accountIds, pluggyAccountId);
     const counts = await repositories.transactions.upsertMany(accountId, transactions);
@@ -572,6 +579,7 @@ async function saveTransactions(
     // Depois de apagar as pendentes, para a manual que uma delas apontava valer para a postada nova.
     // Só as linhas novas: atualizar uma transação que já existia nunca gera aviso de duplicata.
     await repositories.duplicateDetector.markPossibleDuplicates(counts.insertedIds);
+    insertedIds.push(...counts.insertedIds);
     stats = addStats(stats, {
       ...EMPTY_STATS,
       transactionsInserted: counts.inserted,
@@ -579,7 +587,7 @@ async function saveTransactions(
       transactionsRemoved: removed,
     });
   }
-  return stats;
+  return { stats, insertedIds };
 }
 
 interface VanishedPendingRemoval {

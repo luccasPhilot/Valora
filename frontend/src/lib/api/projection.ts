@@ -9,6 +9,8 @@ const projectionEventSchema = z.object({
   type: z.enum(['planned_income', 'planned_expense', 'bill']),
   /** Dia em que o valor entra na conta: hoje, se a data prevista já passou. */
   date: z.iso.date(),
+  /** Data original, prevista ou de vencimento: num atrasado, é anterior a `date`. */
+  dueDate: z.iso.date(),
   description: z.string(),
   /** Com sinal: negativo = sai dinheiro. */
   amountCents: z.int(),

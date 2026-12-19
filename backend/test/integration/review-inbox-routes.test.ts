@@ -154,6 +154,7 @@ describe('GET /api/v1/transactions/review-count', () => {
     await insertTransaction();
     await insertTransaction({ date: '2026-07-01' });
     await insertTransaction({ reviewedAt: NOW });
+    await insertTransaction({ reviewedAt: NOW, isAutoReviewed: true });
     // Act
     const count = await reviewCount();
     // Assert

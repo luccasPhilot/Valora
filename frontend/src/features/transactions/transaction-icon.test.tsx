@@ -23,6 +23,7 @@ function transaction(overrides: Partial<Transaction>): Transaction {
     source: 'open_finance',
     category: null,
     categorySource: 'none',
+    isAutoReviewed: false,
     account: { id: crypto.randomUUID(), name: 'Cartão', type: 'credit_card', brandId: 'picpay' },
     merchantBrandId: null,
     installmentNumber: null,

@@ -36,6 +36,7 @@ function transaction(overrides: Partial<Transaction>): Transaction {
     source: 'open_finance',
     category: GROCERIES,
     categorySource: 'rule',
+    isAutoReviewed: false,
     account: {
       id: '55555555-5555-4555-8555-555555555555',
       name: 'Nubank',

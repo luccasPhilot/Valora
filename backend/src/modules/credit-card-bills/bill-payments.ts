@@ -6,6 +6,13 @@ export interface CardPayment {
   readonly amountCents: number;
 }
 
+/** Saída "Pagamento de fatura" numa conta do mesmo banco do cartão, com o valor já positivo. */
+export interface AccountDebit extends CardPayment {
+  readonly transactionId: string;
+  /** Cartão que a saída pode ter pago: a mesma saída vem uma vez para cada cartão do banco. */
+  readonly cardId: string;
+}
+
 function closingDatesOf(bills: readonly StoredBill[]): string[] {
   return bills.flatMap((bill) => (bill.closingDate === null ? [] : [bill.closingDate])).sort();
 }
@@ -17,14 +24,9 @@ export function oldestClosingDate(bills: readonly StoredBill[]): string | null {
 
 // O ciclo vai do dia seguinte ao fechamento até o próximo fechamento do cartão, inclusive. Um
 // pagamento feito até o próprio fechamento já está abatido no total, ou é da fatura anterior.
-function paidInStatementCents(
-  closingDate: string,
-  cycleEnd: string | null,
-  payments: readonly CardPayment[],
-): number {
-  return payments
-    .filter(({ date }) => date > closingDate && (cycleEnd === null || date <= cycleEnd))
-    .reduce((sum, payment) => sum + payment.amountCents, 0);
+function isInCycle(date: string, closingDate: string, closingDates: readonly string[]): boolean {
+  const cycleEnd = closingDates.find((candidate) => candidate > closingDate) ?? null;
+  return date > closingDate && (cycleEnd === null || date <= cycleEnd);
 }
 
 /**
@@ -40,8 +42,39 @@ export function applyCardPayments<T extends StoredBill>(
   return bills.map((bill) => {
     const { closingDate } = bill;
     if (closingDate === null) return bill;
-    const cycleEnd = closingDates.find((date) => date > closingDate) ?? null;
-    const statementCents = paidInStatementCents(closingDate, cycleEnd, payments);
+    const statementCents = payments
+      .filter(({ date }) => isInCycle(date, closingDate, closingDates))
+      .reduce((sum, payment) => sum + payment.amountCents, 0);
     return { ...bill, paidCents: Math.max(bill.paidCents, statementCents) };
   });
+}
+
+function billsMatchingDebit(bills: readonly StoredBill[], debit: AccountDebit): StoredBill[] {
+  const closingDates = closingDatesOf(bills);
+  return bills.filter(
+    ({ closingDate, totalCents }) =>
+      closingDate !== null &&
+      totalCents === debit.amountCents &&
+      isInCycle(debit.date, closingDate, closingDates),
+  );
+}
+
+/**
+ * Ids das faturas quitadas por uma saída da conta do mesmo banco, que costuma chegar antes do
+ * pagamento no extrato do cartão. A saída não diz qual cartão pagou: só vale com o valor exato, no
+ * ciclo da fatura, e se servir para uma única fatura. Na dúvida, a fatura continua em aberto.
+ */
+export function findBillsPaidByDebit(
+  billsByCard: ReadonlyMap<string, readonly StoredBill[]>,
+  debits: readonly AccountDebit[],
+): ReadonlySet<string> {
+  const matchesByDebit = new Map<string, string[]>();
+  for (const debit of debits) {
+    const billIds = billsMatchingDebit(billsByCard.get(debit.cardId) ?? [], debit).map(
+      (bill) => bill.id,
+    );
+    const earlierIds = matchesByDebit.get(debit.transactionId) ?? [];
+    matchesByDebit.set(debit.transactionId, [...earlierIds, ...billIds]);
+  }
+  return new Set([...matchesByDebit.values()].filter((billIds) => billIds.length === 1).flat());
 }

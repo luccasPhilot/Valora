@@ -1,4 +1,5 @@
-import { and, asc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, lt, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import type { DbExecutor } from '../../db/database.js';
 import {
@@ -10,13 +11,18 @@ import {
 } from '../../db/schema.js';
 import type { DefaultCategoryKey } from '../categories/seed/default-categories.js';
 import { accountIsOfActiveConnection } from '../connections/active-connection.js';
-import type { CardPayment } from './bill-payments.js';
+import type { AccountDebit, CardPayment } from './bill-payments.js';
 import type { StoredBill } from './bill-selection.js';
 import type { InstallmentTransaction } from './installment-projection.js';
 
 const DATE_PREFIX_PATTERN = /^\d{4}-\d{2}-\d{2}/;
 const DATE_LENGTH = 10;
 const CARD_PAYMENT_CATEGORY: DefaultCategoryKey = 'credit_card_payment';
+// No extrato do cartão, o Pluggy classifica o pagamento de alguns bancos como transferência.
+const CARD_STATEMENT_PAYMENT_CATEGORIES: readonly DefaultCategoryKey[] = [
+  CARD_PAYMENT_CATEGORY,
+  'account_transfer',
+];
 
 export interface CardRecord {
   readonly id: string;
@@ -78,6 +84,25 @@ export class CreditCardBillsRepository {
     }));
   }
 
+  /** Os cartões informados e os outros do mesmo banco, inclusive os ocultos. */
+  async findCardIdsOfSameBanks(cardIds: readonly string[]): Promise<string[]> {
+    if (cardIds.length === 0) return [];
+    const bankIds = this.db
+      .select({ id: accounts.connectionId })
+      .from(accounts)
+      .where(inArray(accounts.id, [...cardIds]));
+    const rows = await this.db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(
+        and(
+          eq(accounts.type, 'credit_card'),
+          or(inArray(accounts.id, [...cardIds]), inArray(accounts.connectionId, bankIds)),
+        ),
+      );
+    return rows.map((row) => row.id);
+  }
+
   async findBills(accountIds: readonly string[]): Promise<CardBill[]> {
     if (accountIds.length === 0) return [];
     return this.db
@@ -94,7 +119,7 @@ export class CreditCardBillsRepository {
       .orderBy(asc(creditCardBills.dueDate));
   }
 
-  /** Entradas na categoria "Pagamento de fatura" dos cartões, depois de `afterDate`. */
+  /** Entradas dos cartões em "Pagamento de fatura" ou "Transferência entre contas", depois de `afterDate`. */
   async findPayments(
     accountIds: readonly string[],
     afterDate: string,
@@ -111,8 +136,34 @@ export class CreditCardBillsRepository {
       .where(
         and(
           inArray(transactions.accountId, accountIds),
-          eq(categories.seedKey, CARD_PAYMENT_CATEGORY),
+          inArray(categories.seedKey, [...CARD_STATEMENT_PAYMENT_CATEGORIES]),
           gt(transactions.amountCents, 0),
+          gt(transactions.date, afterDate),
+        ),
+      );
+  }
+
+  /** Saídas em "Pagamento de fatura" nas contas do mesmo banco de cada cartão, depois de `afterDate`. */
+  async findAccountDebits(cardIds: readonly string[], afterDate: string): Promise<AccountDebit[]> {
+    if (cardIds.length === 0) return [];
+    const cards = alias(accounts, 'cards');
+    return this.db
+      .select({
+        transactionId: transactions.id,
+        cardId: cards.id,
+        date: transactions.date,
+        amountCents: sql<number>`-${transactions.amountCents}`.mapWith(Number),
+      })
+      .from(transactions)
+      .innerJoin(categories, eq(categories.id, transactions.categoryId))
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .innerJoin(cards, eq(cards.connectionId, accounts.connectionId))
+      .where(
+        and(
+          inArray(cards.id, [...cardIds]),
+          inArray(accounts.type, ['checking', 'savings']),
+          eq(categories.seedKey, CARD_PAYMENT_CATEGORY),
+          lt(transactions.amountCents, 0),
           gt(transactions.date, afterDate),
         ),
       );

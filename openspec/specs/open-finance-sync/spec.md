@@ -325,7 +325,7 @@ Sem candidata, a pendente MUST NOT ser apagada enquanto hoje for no máximo 5 di
 - **THEN** ela é apagada na hora, sem procurar postada equivalente
 
 ### Requirement: Revisão na sincronização
-A sincronização MUST inserir toda transação nova sem revisão (`reviewed_at` nulo) e MUST NOT mudar `reviewed_at` ao atualizar uma transação existente. Quando uma pendente que sumiu é trocada pela postada equivalente (a mesma troca que leva a categoria do usuário), a postada MUST receber o `reviewed_at` da pendente, se ela tinha um.
+A sincronização MUST inserir toda transação nova sem revisão (`reviewed_at` nulo), revisar automaticamente só as que se encaixam em "Revisão automática" (`review-inbox`) e MUST NOT mudar `reviewed_at` ao atualizar uma transação existente. Quando uma pendente que sumiu é trocada pela postada equivalente (a mesma troca que leva a categoria do usuário), a postada MUST receber o `reviewed_at` da pendente, se ela tinha um dado pelo usuário. A revisão automática MUST NOT contar como decisão do usuário nessa troca: a postada é avaliada por conta própria.
 
 #### Scenario: Pendente revisada vira postada com outro id
 - **WHEN** uma pendente revisada no dia 3 some e chega a postada equivalente, com outro id
@@ -333,7 +333,11 @@ A sincronização MUST inserir toda transação nova sem revisão (`reviewed_at`
 
 #### Scenario: Pendente não revisada
 - **WHEN** uma pendente ainda não revisada é trocada pela postada equivalente
-- **THEN** a postada fica para revisar
+- **THEN** a postada fica para revisar, a menos que ela mesma se encaixe na revisão automática
+
+#### Scenario: Pendente revisada automaticamente some
+- **WHEN** some uma pendente só com revisão automática e nenhuma postada equivalente chega
+- **THEN** ela é apagada na hora
 
 ### Requirement: Vencimento do consentimento gravado
 A cada leitura do item no Pluggy, a sincronização MUST gravar em `connections.consent_expires_at` o vencimento do consentimento informado pelo Pluggy, ou nulo quando ele não informar, mesmo que a leitura dos dados do banco falhe depois.
