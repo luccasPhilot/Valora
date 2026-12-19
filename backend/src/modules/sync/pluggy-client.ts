@@ -115,8 +115,18 @@ function toCalendarDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+// Há conector que anexa à fatura nova o pagamento da anterior. O que foi pago até o fechamento não é
+// desta fatura: abatê-lo mostraria um resto que não existe. Sem uma das datas, o pagamento conta.
+function paymentsOfBill({ payments, billClosingDate }: PluggyCreditCardBill) {
+  if (!payments || !billClosingDate) return payments ?? [];
+  const closingDate = toCalendarDate(billClosingDate);
+  return payments.filter(
+    ({ paymentDate }) => !paymentDate || toCalendarDate(paymentDate) > closingDate,
+  );
+}
+
 function toSyncedCreditCardBill(bill: PluggyCreditCardBill, raw: unknown): SyncedCreditCardBill {
-  const paidInReais = (bill.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0);
+  const paidInReais = paymentsOfBill(bill).reduce((sum, payment) => sum + payment.amount, 0);
   return {
     pluggyBillId: bill.id,
     dueDate: toCalendarDate(bill.dueDate),

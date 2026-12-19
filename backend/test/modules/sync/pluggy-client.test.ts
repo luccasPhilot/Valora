@@ -257,6 +257,47 @@ describe('PluggyClient.listCreditCardBills', () => {
     expect(synced?.paidCents).toBe(50000);
   });
 
+  it.each([
+    { when: 'before_closing', paymentDate: '2026-11-10', closingDate: '2026-12-03', paidCents: 0 },
+    { when: 'on_closing', paymentDate: '2026-12-03', closingDate: '2026-12-03', paidCents: 0 },
+    {
+      when: 'after_closing',
+      paymentDate: '2026-12-04',
+      closingDate: '2026-12-03',
+      paidCents: 100000,
+    },
+    {
+      when: 'without_payment_date',
+      paymentDate: undefined,
+      closingDate: '2026-12-03',
+      paidCents: 100000,
+    },
+    {
+      when: 'without_closing_date',
+      paymentDate: '2026-11-10',
+      closingDate: undefined,
+      paidCents: 100000,
+    },
+  ])(
+    'should_count_$paidCents_cents_when_the_payment_is_$when',
+    async ({ paymentDate, closingDate, paidCents }) => {
+      // Arrange
+      const bill = buildBillFixture({
+        id: 'bill-1',
+        accountId: CARD_ACCOUNT_ID,
+        dueDate: '2026-12-10',
+        totalAmount: 1500,
+        paidAmounts: [1000],
+        paymentDate,
+        closingDate,
+      });
+      // Act
+      const [synced] = await clientWithBills([bill]).listCreditCardBills(CARD_ACCOUNT_ID);
+      // Assert
+      expect(synced?.paidCents).toBe(paidCents);
+    },
+  );
+
   it('should_return_zero_paid_when_the_bill_has_no_payments', async () => {
     // Arrange
     const bill = buildBillFixture({

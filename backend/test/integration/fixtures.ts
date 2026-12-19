@@ -89,6 +89,21 @@ export async function insertCardPaymentCategory(db: Db): Promise<string> {
   return category.id;
 }
 
+/** A categoria padrão "Transferência entre contas", que o seed cria pela `seed_key`. */
+export async function insertAccountTransferCategory(db: Db): Promise<string> {
+  const [category] = await db
+    .insert(categories)
+    .values({
+      seedKey: 'account_transfer',
+      name: 'Transferência entre contas',
+      kind: 'transfer',
+      icon: 'arrow-left-right',
+    })
+    .returning({ id: categories.id });
+  if (!category) throw new Error('Fixture: categoria de transferência não foi criada');
+  return category.id;
+}
+
 type TransactionOverrides = Partial<typeof transactions.$inferInsert>;
 
 export function transactionValues(

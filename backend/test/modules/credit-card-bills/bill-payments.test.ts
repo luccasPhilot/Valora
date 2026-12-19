@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  type AccountDebit,
   applyCardPayments,
   type CardPayment,
+  findBillsPaidByDebit,
   oldestClosingDate,
 } from '../../../src/modules/credit-card-bills/bill-payments.js';
 import type { StoredBill } from '../../../src/modules/credit-card-bills/bill-selection.js';
@@ -142,6 +144,85 @@ describe('applyCardPayments', () => {
     const applied = applyCardPayments([], payments);
     // Assert
     expect(applied).toEqual([]);
+  });
+});
+
+function debit(overrides: Partial<AccountDebit> = {}): AccountDebit {
+  return {
+    transactionId: 'debit-1',
+    cardId: 'card-a',
+    date: '2026-10-10',
+    amountCents: 100000,
+    ...overrides,
+  };
+}
+
+describe('findBillsPaidByDebit', () => {
+  it('should_pay_the_bill_when_the_debit_has_the_exact_total_in_the_cycle', () => {
+    // Arrange
+    const billsByCard = new Map([['card-a', [bill('2026-10-03')]]]);
+    // Act
+    const paidIds = findBillsPaidByDebit(billsByCard, [debit()]);
+    // Assert
+    expect([...paidIds]).toEqual(['bill-2026-10-03']);
+  });
+
+  it('should_ignore_the_debit_when_it_differs_by_one_cent', () => {
+    // Arrange
+    const billsByCard = new Map([['card-a', [bill('2026-10-03')]]]);
+    // Act
+    const paidIds = findBillsPaidByDebit(billsByCard, [debit({ amountCents: 99999 })]);
+    // Assert
+    expect(paidIds.size).toBe(0);
+  });
+
+  it('should_ignore_the_debit_when_it_was_made_on_the_closing_date', () => {
+    // Arrange
+    const billsByCard = new Map([['card-a', [bill('2026-10-03')]]]);
+    // Act
+    const paidIds = findBillsPaidByDebit(billsByCard, [debit({ date: '2026-10-03' })]);
+    // Assert
+    expect(paidIds.size).toBe(0);
+  });
+
+  it('should_pay_only_the_bill_of_the_cycle_when_two_bills_have_the_same_total', () => {
+    // Arrange
+    const billsByCard = new Map([['card-a', [bill('2026-10-03'), bill('2026-11-03')]]]);
+    // Act
+    const paidIds = findBillsPaidByDebit(billsByCard, [debit({ date: '2026-11-10' })]);
+    // Assert
+    expect([...paidIds]).toEqual(['bill-2026-11-03']);
+  });
+
+  it('should_pay_no_bill_when_the_same_debit_fits_two_cards', () => {
+    // Arrange
+    const billsByCard = new Map([
+      ['card-a', [bill('2026-10-03', { id: 'bill-a' })]],
+      ['card-b', [bill('2026-10-03', { id: 'bill-b' })]],
+    ]);
+    const debits = [debit({ cardId: 'card-a' }), debit({ cardId: 'card-b' })];
+    // Act
+    const paidIds = findBillsPaidByDebit(billsByCard, debits);
+    // Assert
+    expect(paidIds.size).toBe(0);
+  });
+
+  it('should_ignore_the_debit_when_the_bill_has_no_closing_date', () => {
+    // Arrange
+    const billsByCard = new Map([['card-a', [bill(null)]]]);
+    // Act
+    const paidIds = findBillsPaidByDebit(billsByCard, [debit()]);
+    // Assert
+    expect(paidIds.size).toBe(0);
+  });
+
+  it('should_return_no_bills_when_there_are_no_debits', () => {
+    // Arrange
+    const billsByCard = new Map([['card-a', [bill('2026-10-03')]]]);
+    // Act
+    const paidIds = findBillsPaidByDebit(billsByCard, []);
+    // Assert
+    expect(paidIds.size).toBe(0);
   });
 });
 
