@@ -138,6 +138,7 @@ export const transactionResponseSchema = z.object({
     })
     .nullable(),
   categorySource: z.enum(['user', 'rule', 'pluggy', 'none']),
+  isAutoReviewed: z.boolean(),
   account: z.object({
     id: z.uuid(),
     name: z.string(),
@@ -175,6 +176,7 @@ export function toTransactionResponse(
     source: transaction.source,
     category: transaction.category,
     categorySource: transaction.categorySource,
+    isAutoReviewed: transaction.isAutoReviewed,
     account: {
       id: transaction.account.id,
       name: transaction.account.name,

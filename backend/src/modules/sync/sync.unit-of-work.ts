@@ -2,6 +2,8 @@ import type { Db, DbExecutor } from '../../db/database.js';
 import { createCategorizerRepositories } from '../categories/categories.module.js';
 import { Categorizer } from '../categories/categorizer.js';
 import { ConnectionsRepository } from '../connections/connections.repository.js';
+import { AutoReviewRepository } from '../transactions/auto-review.repository.js';
+import { AutoReviewer } from '../transactions/auto-reviewer.js';
 import { DuplicateDetector } from '../transactions/duplicate-detector.js';
 import { PossibleDuplicatesRepository } from '../transactions/possible-duplicates.repository.js';
 import { AccountsRepository } from './accounts.repository.js';
@@ -17,6 +19,7 @@ export interface ItemRepositories {
   readonly connections: ConnectionsRepository;
   readonly categorizer: Categorizer;
   readonly duplicateDetector: DuplicateDetector;
+  readonly autoReviewer: AutoReviewer;
 }
 
 function createItemRepositories(executor: DbExecutor): ItemRepositories {
@@ -28,6 +31,7 @@ function createItemRepositories(executor: DbExecutor): ItemRepositories {
     connections: new ConnectionsRepository(executor),
     categorizer: new Categorizer(createCategorizerRepositories(executor)),
     duplicateDetector: new DuplicateDetector(new PossibleDuplicatesRepository(executor)),
+    autoReviewer: new AutoReviewer(new AutoReviewRepository(executor)),
   };
 }
 

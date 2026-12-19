@@ -17,6 +17,7 @@ const journalSchema = z.looseObject({ entries: z.array(z.looseObject({ tag: z.st
 const JOURNAL = journalSchema.parse(JSON.parse(readFileSync(JOURNAL_FILE, 'utf-8')));
 const MIGRATION_COUNT = JOURNAL.entries.length;
 const REVIEW_INBOX_MIGRATION = '0012_add_review_inbox';
+const AUTO_REVIEW_MIGRATION = '0016_add_auto_review';
 const REVIEW_CHECK_DATABASE = 'review_migration_check';
 
 /** Cópia da pasta de migrations só até antes de `tag`, para montar um banco no estado anterior. */
@@ -173,6 +174,35 @@ describe('migrations', () => {
         await insertTransactionWithRawSql(reviewCheck, 'depois');
         // Assert
         expect(await reviewedByDescription(reviewCheck)).toEqual({ antes: true, depois: false });
+      } finally {
+        await reviewCheck.pool.end();
+        rmSync(previousFolder, { recursive: true, force: true });
+        await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      }
+    });
+  });
+
+  describe('0016_add_auto_review', () => {
+    it('should_keep_existing_transactions_without_the_auto_review_mark', async () => {
+      // Arrange
+      await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      await database.db.execute(sql.raw(`create database ${REVIEW_CHECK_DATABASE}`));
+      const reviewCheck = createDatabase(databaseUrlFor(REVIEW_CHECK_DATABASE));
+      const previousFolder = migrationsFolderBefore(AUTO_REVIEW_MIGRATION);
+      try {
+        await migrate(reviewCheck.db, { migrationsFolder: previousFolder });
+        await reviewCheck.db.execute(sql`
+          with cash as (insert into accounts (type, name) values ('cash', 'Dinheiro') returning id)
+          insert into transactions (account_id, source, date, description, description_normalized, amount_cents, status, reviewed_at)
+          select id, 'manual', '2026-11-03', 'antes', 'ANTES', -100, 'posted', now() from cash
+        `);
+        // Act
+        await runMigrations(reviewCheck.db);
+        // Assert
+        const result = await reviewCheck.db.execute(
+          sql`select is_auto_reviewed, reviewed_at is not null as is_reviewed from transactions`,
+        );
+        expect(result.rows).toEqual([{ is_auto_reviewed: false, is_reviewed: true }]);
       } finally {
         await reviewCheck.pool.end();
         rmSync(previousFolder, { recursive: true, force: true });

@@ -265,6 +265,7 @@ describe('GET /api/v1/transactions', () => {
       source: 'open_finance',
       category: { id: groceries, name: 'Mercado', icon: expect.any(String), kind: 'expense' },
       categorySource: 'rule',
+      isAutoReviewed: false,
       account: { id: accountId, name: 'Conta corrente', type: 'checking', brandId: null },
       merchantBrandId: null,
       installmentNumber: 3,

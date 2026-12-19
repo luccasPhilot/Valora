@@ -146,8 +146,10 @@ export const transactions = pgTable(
     // é a mesma nota sem acento e em maiúsculas, para a busca.
     note: text('note'),
     noteNormalized: text('note_normalized'),
-    // Nulo = para revisar. A sincronização insere nulo e nunca muda numa transação que já existe.
+    // Nulo = para revisar. A sincronização nunca muda numa transação que já existe.
     reviewedAt: timestamptz('reviewed_at'),
+    // Quem revisou foi o app (regra sua ou descrição conhecida), não você.
+    isAutoReviewed: boolean('is_auto_reviewed').notNull().default(false),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   },

@@ -84,6 +84,7 @@ async function rowsOf(transactionIds: string[]) {
       categoryId: transactions.categoryId,
       categorySource: transactions.categorySource,
       reviewedAt: transactions.reviewedAt,
+      isAutoReviewed: transactions.isAutoReviewed,
     })
     .from(transactions)
     .where(inArray(transactions.id, transactionIds));
@@ -120,6 +121,24 @@ describe('PATCH /api/v1/transactions/category', () => {
         isReviewed: true,
       })),
     });
+  });
+
+  it('should_clear_the_auto_review_mark_when_the_category_is_changed_in_bulk', async () => {
+    // Arrange
+    const transactionId = await insertTransaction({ reviewedAt: new Date(), isAutoReviewed: true });
+    // Act
+    await changeInBulk([transactionId], foodId);
+    // Assert
+    expect(await rowsOf([transactionId])).toMatchObject([{ isAutoReviewed: false }]);
+  });
+
+  it('should_return_the_transaction_without_the_auto_review_mark_when_its_category_is_changed', async () => {
+    // Arrange
+    const transactionId = await insertTransaction({ reviewedAt: new Date(), isAutoReviewed: true });
+    // Act
+    const response = await changeOne(transactionId, foodId);
+    // Assert
+    expect(response.json().isAutoReviewed).toBe(false);
   });
 
   it('should_change_nothing_when_the_category_is_archived', async () => {
