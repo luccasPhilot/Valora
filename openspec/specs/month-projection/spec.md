@@ -2,9 +2,7 @@
 
 ## Purpose
 Projeção do saldo até o fim do mês: saldo de hoje mais o que está previsto e as faturas que vencem, com o menor saldo e o aviso de saldo negativo.
-
 ## Requirements
-
 ### Requirement: Cálculo da projeção
 `GET /api/v1/projection` MUST devolver a projeção do mês atual (fuso de São Paulo) como `saldo de hoje + receitas previstas pendentes − despesas previstas pendentes − parte não paga das faturas que vencem até o último dia do mês`, em centavos. O saldo de hoje MUST ser o saldo total de Contas. Ocorrências realizadas ou puladas MUST NOT entrar. Faturas de cartões ocultos MUST NOT entrar.
 
@@ -33,7 +31,7 @@ Projeção do saldo até o fim do mês: saldo de hoje mais o que está previsto 
 - **THEN** ela não entra na projeção
 
 ### Requirement: Itens atrasados
-Uma ocorrência pendente com data prevista anterior a hoje MUST entrar na projeção como se fosse hoje e MUST ser marcada `isOverdue`. Uma fatura vencida e não paga MUST entrar em hoje.
+Uma ocorrência pendente com data prevista anterior a hoje MUST entrar na projeção como se fosse hoje e MUST ser marcada `isOverdue`. Uma fatura vencida e não paga MUST entrar em hoje. Cada lançamento MUST trazer em `dueDate` a data original, prevista ou de vencimento, e a lista do Planejamento MUST mostrar essa data.
 
 #### Scenario: Despesa prevista atrasada
 - **WHEN** a despesa de `120000` prevista para o dia 5 continua pendente no dia 12
@@ -42,6 +40,10 @@ Uma ocorrência pendente com data prevista anterior a hoje MUST entrar na proje�
 #### Scenario: Fatura vencida
 - **WHEN** uma fatura de `80000` venceu ontem e não está paga
 - **THEN** ela é subtraída hoje
+
+#### Scenario: Data mostrada no atrasado
+- **WHEN** hoje é 12/11/2026 e uma fatura não paga venceu em 10/11/2026
+- **THEN** o lançamento tem `date` `2026-11-12` e `dueDate` `2026-11-10`, e a tela mostra "10/11" com o selo "Atrasada"
 
 ### Requirement: Saldo dia a dia e ponto mais baixo
 A resposta MUST trazer o saldo projetado de cada dia de hoje até o último dia do mês e o menor saldo do período com a data. No mesmo dia, as saídas MUST ser aplicadas antes das entradas.
@@ -79,3 +81,4 @@ A tela de Planejamento MUST mostrar o saldo projetado, a composição (saldo de 
 #### Scenario: Erro de carregamento
 - **WHEN** a API falha
 - **THEN** o bloco mostra o estado de erro sem derrubar o resto da tela de Planejamento
+
