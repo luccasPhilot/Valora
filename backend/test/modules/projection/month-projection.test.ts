@@ -95,7 +95,12 @@ describe('projectEndOfMonth', () => {
     // Act
     const [event] = projectEndOfMonth(overdue).events;
     // Assert
-    expect(event).toMatchObject({ date: '2026-11-12', isOverdue: true, amountCents: -120000 });
+    expect(event).toMatchObject({
+      date: '2026-11-12',
+      dueDate: '2026-11-05',
+      isOverdue: true,
+      amountCents: -120000,
+    });
   });
 
   it('should_apply_an_overdue_bill_today_when_it_was_due_yesterday', () => {
@@ -107,6 +112,7 @@ describe('projectEndOfMonth', () => {
     expect(event).toMatchObject({
       type: 'bill',
       date: TODAY,
+      dueDate: '2026-11-04',
       isOverdue: true,
       amountCents: -80000,
     });

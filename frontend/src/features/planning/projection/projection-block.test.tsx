@@ -30,6 +30,7 @@ function projection(overrides: Record<string, unknown> = {}) {
       {
         type: 'planned_expense',
         date: '2026-11-07',
+        dueDate: '2026-11-07',
         description: 'Aluguel',
         amountCents: -120000,
         isOverdue: false,
@@ -124,6 +125,7 @@ describe('ProjectionBlock', () => {
     const overdue = {
       type: 'planned_expense',
       date: '2026-11-05',
+      dueDate: '2026-11-03',
       description: 'Seguro do carro',
       amountCents: -90000,
       isOverdue: true,
@@ -136,11 +138,31 @@ describe('ProjectionBlock', () => {
     expect(await screen.findByText('Atrasada')).toBeInTheDocument();
   });
 
+  it('should_show_the_original_due_date_when_the_bill_is_overdue', async () => {
+    // Arrange
+    const overdueBill = {
+      type: 'bill',
+      date: '2026-11-05',
+      dueDate: '2026-11-04',
+      description: 'Fatura Cartão Visa',
+      amountCents: -80000,
+      isOverdue: true,
+      isEstimatedDate: false,
+    };
+    stubProjection(projection({ events: [overdueBill] }));
+    // Act
+    renderBlock();
+    // Assert
+    const row = (await screen.findByText('Fatura Cartão Visa')).closest('tr');
+    expect(row).toHaveTextContent('04/11');
+  });
+
   it('should_mark_the_bill_as_estimated_when_the_due_date_is_not_from_the_bank', async () => {
     // Arrange
     const estimatedBill = {
       type: 'bill',
       date: '2026-11-10',
+      dueDate: '2026-11-10',
       description: 'Fatura Cartão Visa',
       amountCents: -85973,
       isOverdue: false,

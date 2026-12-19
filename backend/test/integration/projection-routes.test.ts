@@ -167,6 +167,19 @@ describe('GET /api/v1/projection', () => {
     ]);
   });
 
+  it('should_keep_the_original_due_date_when_the_bill_is_overdue', async () => {
+    // Arrange
+    await insertCheckingAccount(500000);
+    const cardId = await insertCard();
+    await insertBill(cardId, '2026-11-04');
+    // Act
+    const { body } = await getProjection();
+    // Assert
+    expect(body.events).toMatchObject([
+      { date: '2026-11-05', dueDate: '2026-11-04', isOverdue: true },
+    ]);
+  });
+
   it('should_skip_the_card_when_it_is_hidden', async () => {
     // Arrange
     await insertCheckingAccount(500000);
