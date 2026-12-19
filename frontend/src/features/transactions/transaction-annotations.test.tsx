@@ -42,6 +42,40 @@ async function openPharmacyDetail() {
   return screen.findByRole('dialog', { name: 'Detalhes da transação' });
 }
 
+describe('marca de revisada automaticamente', () => {
+  it('should_mark_only_the_auto_reviewed_transaction_when_the_list_loads', async () => {
+    // Arrange
+    const autoReviewed = { ...PHARMACY, isAutoReviewed: true };
+    stubApi({ 'GET /api/v1/transactions': () => pageResponse([autoReviewed, SALARY_ENTRY]) });
+    // Act
+    renderPage();
+    // Assert
+    const mark = await screen.findByText('Revisada automaticamente');
+    expect(mark.closest('button')).toHaveTextContent('FARMÁCIA SÃO JOÃO');
+  });
+
+  it('should_say_it_was_auto_reviewed_when_the_detail_opens', async () => {
+    // Arrange
+    const autoReviewed = { ...PHARMACY, isAutoReviewed: true };
+    stubApi({ 'GET /api/v1/transactions': () => pageResponse([autoReviewed]) });
+    renderPage();
+    // Act
+    const detail = await openPharmacyDetail();
+    // Assert
+    expect(within(detail).getByText('Revisada automaticamente')).toBeInTheDocument();
+  });
+
+  it('should_not_show_the_review_row_when_the_user_reviewed_it', async () => {
+    // Arrange
+    stubApi();
+    renderPage();
+    // Act
+    const detail = await openPharmacyDetail();
+    // Assert
+    expect(within(detail).queryByText('Revisão')).not.toBeInTheDocument();
+  });
+});
+
 describe('linha da lista com nota e etiquetas', () => {
   it('should_show_the_note_mark_and_at_most_two_tags_when_the_transaction_has_them', async () => {
     // Arrange

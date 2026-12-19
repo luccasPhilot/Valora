@@ -18,6 +18,7 @@ const TRANSACTION = {
   source: 'open_finance',
   category: null,
   categorySource: 'none',
+  isAutoReviewed: false,
   account: {
     id: '55555555-5555-4555-8555-555555555555',
     name: 'Conta',

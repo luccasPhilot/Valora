@@ -11,6 +11,7 @@ import { formatDate } from '@/lib/format';
 import { CategoryBadgeIcon } from '../categories/category-icons';
 import { CategoryPicker } from './category-picker';
 import { DuplicateComparison } from './duplicate-comparison';
+import { AUTO_REVIEWED_LABEL } from './transaction-badges';
 import { TransactionIcon } from './transaction-icon';
 import { useTransactionAmountClass } from './transaction-item';
 import { TransactionNoteField } from './transaction-note-field';
@@ -129,6 +130,9 @@ function DetailBody({
         <DetailRow label="Como foi escolhida">
           {CATEGORY_SOURCE_LABELS[transaction.categorySource]}
         </DetailRow>
+        {transaction.isAutoReviewed ? (
+          <DetailRow label="Revisão">{AUTO_REVIEWED_LABEL}</DetailRow>
+        ) : null}
       </dl>
       {transaction.source === 'manual' ? (
         <ManualActions transaction={transaction} onEdit={onEdit} onDelete={onDelete} />

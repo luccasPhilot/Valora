@@ -96,6 +96,7 @@ export function fixture(id: number, overrides: Record<string, unknown>) {
     source: 'open_finance',
     category: null,
     categorySource: 'none',
+    isAutoReviewed: false,
     account: { id: ACCOUNT.id, name: ACCOUNT.name, type: ACCOUNT.type, brandId: null },
     merchantBrandId: null,
     installmentNumber: null,
