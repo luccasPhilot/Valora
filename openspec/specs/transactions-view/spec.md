@@ -39,6 +39,7 @@ Cada item MUST trazer:
 - `status` e `source`;
 - a categoria (id, nome, ícone, tipo), ou nulo;
 - `categorySource`;
+- `isAutoReviewed`: se o app revisou a transação sozinho;
 - a conta (id, nome, tipo e `brandId`, o id da marca do banco da conta, ou nulo);
 - `merchantBrandId`: o id do estabelecimento reconhecido pela descrição (ver `brand-identity`), ou nulo;
 - a parcela (`installmentNumber`, `installmentTotal`), quando houver.
@@ -268,4 +269,15 @@ O painel de detalhes da transação MUST ser a única área com rolagem: a lista
 #### Scenario: Buscar na nota
 - **WHEN** a busca é `reembolso` e uma compra tem a nota "Pedir reembolso à empresa"
 - **THEN** a compra aparece no resultado
+
+### Requirement: Marca de revisada automaticamente
+A lista MUST mostrar, na transação revisada automaticamente, um ícone com o texto acessível "Revisada automaticamente", e o detalhe MUST trazer a linha "Revisão" com o mesmo texto. As outras transações MUST NOT ter a marca nem a linha.
+
+#### Scenario: Revisada pelo app
+- **WHEN** a transação tem `isAutoReviewed` verdadeiro
+- **THEN** a lista mostra a marca e o detalhe mostra "Revisada automaticamente"
+
+#### Scenario: Revisada por você
+- **WHEN** a transação tem `isAutoReviewed` falso
+- **THEN** nem a lista nem o detalhe mostram a marca
 
