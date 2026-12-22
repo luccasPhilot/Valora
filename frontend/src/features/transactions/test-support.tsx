@@ -101,6 +101,7 @@ export function fixture(id: number, overrides: Record<string, unknown>) {
     merchantBrandId: null,
     installmentNumber: null,
     installmentTotal: null,
+    installmentPurchaseId: null,
     possibleDuplicateOfId: null,
     note: null,
     tags: [],

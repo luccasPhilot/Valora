@@ -1,7 +1,6 @@
 import { Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { FormPanel } from '@/components/form-panel';
 import { Money } from '@/components/money';
 import { Button } from '@/components/ui/button';
 import type { Category } from '@/lib/api/categories';
@@ -40,13 +39,8 @@ interface DetailActions {
   onEdit: (transaction: Transaction) => void;
   onDelete: (transaction: Transaction) => void;
   onResolveDuplicate: (transaction: Transaction, action: DuplicateResolution) => void;
-}
-
-interface TransactionDetailProps extends DetailActions {
-  transaction: Transaction | undefined;
-  categories: readonly Category[];
-  isResolvingDuplicate: boolean;
-  onClose: () => void;
+  /** Só aparece quando a transação é parcela de uma compra. */
+  onOpenPurchase: (purchaseId: string) => void;
 }
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
@@ -82,13 +76,14 @@ function ManualActions({
   );
 }
 
-interface DetailBodyProps extends DetailActions {
+interface TransactionDetailProps extends DetailActions {
   transaction: Transaction;
   categories: readonly Category[];
   isResolvingDuplicate: boolean;
 }
 
-function DetailBody({
+/** O conteúdo do painel da transação: dados, nota, etiquetas e a troca de categoria. */
+export function TransactionDetail({
   transaction,
   categories,
   isResolvingDuplicate,
@@ -96,8 +91,10 @@ function DetailBody({
   onEdit,
   onDelete,
   onResolveDuplicate,
-}: DetailBodyProps) {
+  onOpenPurchase,
+}: TransactionDetailProps) {
   const installment = installmentText(transaction);
+  const purchaseId = transaction.installmentPurchaseId;
   const amountClass = useTransactionAmountClass(transaction);
   return (
     <div className="space-y-5">
@@ -120,7 +117,20 @@ function DetailBody({
         <DetailRow label="Situação">{STATUS_LABELS[transaction.status]}</DetailRow>
         <DetailRow label="Origem">{SOURCE_LABELS[transaction.source]}</DetailRow>
         <DetailRow label="Conta">{transaction.account.name}</DetailRow>
-        {installment ? <DetailRow label="Parcela">{installment}</DetailRow> : null}
+        {installment ? (
+          <DetailRow label="Parcela">
+            {installment}
+            {purchaseId ? (
+              <Button
+                variant="link"
+                className="-my-3 -mr-3 px-3"
+                onClick={() => onOpenPurchase(purchaseId)}
+              >
+                Ver compra parcelada
+              </Button>
+            ) : null}
+          </DetailRow>
+        ) : null}
         <DetailRow label="Categoria">
           <span className="inline-flex items-center gap-2">
             {transaction.category ? <CategoryBadgeIcon name={transaction.category.icon} /> : null}
@@ -151,21 +161,5 @@ function DetailBody({
         />
       </section>
     </div>
-  );
-}
-
-/** Detalhe em painel: de baixo no celular, lateral no tablet, diálogo no computador. */
-export function TransactionDetail({ transaction, onClose, ...bodyProps }: TransactionDetailProps) {
-  return (
-    <FormPanel
-      open={transaction !== undefined}
-      onOpenChange={(isOpen) => (isOpen ? undefined : onClose())}
-      title="Detalhes da transação"
-      description="Veja os dados completos, troque a categoria e escreva uma nota ou etiquetas."
-    >
-      {transaction ? (
-        <DetailBody key={transaction.id} transaction={transaction} {...bodyProps} />
-      ) : null}
-    </FormPanel>
   );
 }

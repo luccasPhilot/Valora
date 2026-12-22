@@ -25,8 +25,15 @@ const cardBillsSchema = z.object({
   institutionName: z.string().nullable(),
   currentBill: billSchema.nullable(),
   upcomingBills: z.array(billSchema),
-  /** Parcelas que ainda virão, somadas por mês (dia 1 do mês). */
-  futureInstallments: z.array(z.object({ month: z.iso.date(), totalCents: z.int() })),
+  /** Parcelas que ainda virão, somadas pelo mês da fatura (dia 1 do mês). */
+  futureInstallments: z.array(
+    z.object({
+      month: z.iso.date(),
+      totalCents: z.int(),
+      /** A fatura deste mês ainda não chegou do banco: o mês é uma estimativa. */
+      isEstimated: z.boolean(),
+    }),
+  ),
 });
 
 const creditCardBillsSchema = z.object({ items: z.array(cardBillsSchema) });

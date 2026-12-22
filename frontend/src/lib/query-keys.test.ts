@@ -20,6 +20,7 @@ const TRANSACTION_CHANGE_KEYS = [
   'budgets',
   'credit-card-bills',
   'dashboard',
+  'installment-purchases',
   'planned-entries',
   'possible-duplicate-count',
   'projection',
@@ -74,8 +75,10 @@ describe('invalidationsAfter', () => {
       'budgets',
       'category-rules',
       'dashboard',
+      'installment-purchases',
       'reports',
       'review-count',
+      'transaction-detail',
       'transaction-summary',
       'transactions',
     ]);
@@ -159,7 +162,14 @@ describe('invalidationsAfter', () => {
     // Act
     const names = invalidatedNames(change);
     // Assert
-    expect(names).toEqual(['budgets', 'categories', 'dashboard', 'reports', 'transactions']);
+    expect(names).toEqual([
+      'budgets',
+      'categories',
+      'dashboard',
+      'installment-purchases',
+      'reports',
+      'transactions',
+    ]);
   });
 
   it('should_refresh_budgets_home_and_alerts_when_budgets_change', () => {
@@ -204,7 +214,14 @@ describe('invalidationsAfter', () => {
     // Act
     const names = invalidatedNames(change);
     // Assert
-    expect(names).toEqual(['accounts', 'dashboard', 'data-health', 'net-worth', 'projection']);
+    expect(names).toEqual([
+      'accounts',
+      'dashboard',
+      'data-health',
+      'installment-purchases',
+      'net-worth',
+      'projection',
+    ]);
   });
 
   it('should_refresh_only_the_alerts_when_an_alert_is_read_or_dismissed', () => {

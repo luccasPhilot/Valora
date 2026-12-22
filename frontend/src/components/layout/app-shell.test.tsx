@@ -84,6 +84,16 @@ describe('AppShell browser tab title', () => {
     await waitFor(() => expect(document.title).toBe('Metas | Valora'));
   });
 
+  it('should_mark_the_item_and_name_the_tab_when_user_opens_installment_purchases', async () => {
+    // Arrange
+    renderApp('/parcelamentos', DESKTOP_WIDTH);
+    // Act
+    const activeLink = await screen.findByRole('link', { name: 'Parcelamentos' });
+    // Assert
+    await waitFor(() => expect(document.title).toBe('Parcelamentos | Valora'));
+    expect(activeLink).toHaveAttribute('data-active', 'true');
+  });
+
   it('should_keep_the_report_title_when_a_report_is_open', async () => {
     // Arrange
     renderApp('/relatorios/categorias', DESKTOP_WIDTH);
@@ -118,7 +128,7 @@ describe('AppShell landmarks and skip link', () => {
     ]);
   });
 
-  it('should_keep_planning_and_goals_together_in_the_planning_group', async () => {
+  it('should_list_planning_goals_and_installments_in_the_planning_group', async () => {
     // Arrange
     renderApp('/', DESKTOP_WIDTH);
     await screen.findByRole('navigation', { name: 'Principal' });
@@ -129,7 +139,7 @@ describe('AppShell landmarks and skip link', () => {
       within(planningGroup)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Planejamento', 'Metas']);
+    ).toEqual(['Planejamento', 'Metas', 'Parcelamentos']);
   });
 
   it('should_keep_investments_and_reports_together_in_the_wealth_group', async () => {

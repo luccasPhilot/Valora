@@ -44,6 +44,8 @@ export const transactionSchema = z.object({
   merchantBrandId: z.string().nullable(),
   installmentNumber: z.int().nullable(),
   installmentTotal: z.int().nullable(),
+  /** A compra parcelada desta parcela; nulo em compra à vista, estorno e lançamento manual. */
+  installmentPurchaseId: z.uuid().nullable(),
   /** Na transação do banco marcada como possível duplicata: o id da manual parecida. */
   possibleDuplicateOfId: z.uuid().nullable(),
   /** Texto livre de até 500 caracteres; nulo sem nota. */
