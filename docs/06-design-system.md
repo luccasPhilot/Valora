@@ -285,7 +285,7 @@ A navegação é um **menu lateral** com as áreas agrupadas. A estrutura é a m
 | Grupo | Áreas | Fase |
 |---|---|---|
 | Dia a dia | Início, Transações, Orçamentos, Categorias, Contas | v1 |
-| Planejamento | Planejamento, Metas | v2 |
+| Planejamento | Planejamento, Metas, Parcelamentos | v2 |
 | Patrimônio | Investimentos, Relatórios | v3 |
 | Rodapé do menu | Categorias e regras (configuração, `/categorias-e-regras`), Ajustes | v1 |
 
@@ -309,7 +309,7 @@ A navegação é um **menu lateral** com as áreas agrupadas. A estrutura é a m
 - itens de 44 px de altura, 4 px entre eles, ícone de 20 px e 12 px entre o ícone e o texto;
 - nome do grupo (estilo `label`) com 8 px acima do primeiro item, e 20 px entre o último item de um grupo e o nome do próximo (dentro do grupo são 4 px, então o grupo se lê como bloco);
 - recolhido, o nome do grupo some e uma linha divisória (`sidebar-border`, de lado a lado, como a do rodapé) separa os grupos, com 8 px de cada lado;
-- **tela baixa** (altura até 780 px, variante `short`: notebooks e celular deitado): o menu inteiro precisa de cerca de 760 px, então o nome dos grupos some (continua lido pelo leitor de tela) e linhas divisórias, as mesmas do menu recolhido, separam os grupos; o vão entre grupos cai de 20 para 8 px e o do rodapé de 24 para 8 px. Os itens continuam com 44 px. Com 650 px de altura o menu cabe sem rolar; abaixo de uns 610 px só a lista rola, com barra fina na cor do tema (`scrollbar-width: thin`) em vez da barra branca do navegador. O `color-scheme` do `:root` e do `.dark` faz o navegador pintar barras de rolagem e controles nativos no tema certo;
+- **tela baixa** (variante `short`: altura até 780 px, ou até 835 px na base de 16 px, abaixo de 1024 px ou com toque): o menu inteiro precisa de 832 px na base de 16 px e de cerca de 730 px na de 14 px, então o nome dos grupos some (continua lido pelo leitor de tela) e linhas divisórias, as mesmas do menu recolhido, separam os grupos; o vão entre grupos cai de 20 para 8 px e o do rodapé de 24 para 8 px. Os itens continuam com 44 px. Assim o menu cabe sem rolar a partir de uns 725 px de altura (635 px na base de 14 px); abaixo disso só a lista rola, com barra fina na cor do tema (`scrollbar-width: thin`) em vez da barra branca do navegador. O `color-scheme` do `:root` e do `.dark` faz o navegador pintar barras de rolagem e controles nativos no tema certo;
 - cada grupo é uma lista nomeada pelo próprio rótulo (`aria-labelledby`), dentro de um único `<nav aria-label="Principal">`; o rodapé é outro `<nav aria-label="Configurações">`;
 - 24 px, no mínimo, entre o grupo "Dia a dia" e o rodapé, e uma linha divisória (`border`) acima de Categorias e regras e Ajustes;
 - cabeçalho de 72 px, sem borda abaixo; só o item ativo tem fundo (`secondary`) e barra; o resto do menu fica sem fundo e sem borda (só o hover, em `muted`, e o foco aparecem por um instante).
@@ -514,6 +514,8 @@ A base é o shadcn/ui, com os tokens deste documento. Os componentes do Valora s
 | Barra de orçamento | `Progress` | Trilho, preenchimento na cor do status, ícone e texto do status |
 | Lista de categorias | — | Barras horizontais numa cor só (veja acima) |
 | Progresso de meta (v2) | `Progress` | Valor acumulado / desejado, percentual, prazo estimado |
+| Linha de compra parcelada | lista + `button` | Uma linha por compra, dentro de um cartão com divisórias: ícone da loja ou da categoria com o selo do banco, descrição em até duas linhas, selo "1 de 3" em `secondary`, "Cartão · comprada em dd/mm/aaaa" e o valor da parcela à direita. Embaixo (ao lado, a partir de 1024 px), a barra das parcelas pagas (trilho `track`, preenchimento `primary`, nunca as cores de status), "Pago R$ X · Falta R$ Y" e "Última parcela na fatura de <mês de ano>". A linha inteira abre o detalhe |
+| Detalhe da compra parcelada | `Sheet` / `Dialog` | O mesmo painel do detalhe da transação, com uma rolagem só; a compra e as parcelas se abrem uma a partir da outra, no mesmo painel. Total como despesa (`−`, cor normal), barra "Parcelas pagas N de M", "Pago" e "Falta". As parcelas são uma lista **vertical** em qualquer largura, com o mês da fatura (e "estimada") e a situação com ícone e texto: `circle-check` "Paga", `receipt` "Na fatura", `circle-dashed` "Prevista"; no lugar do mês, `history` "Antes do histórico". A parcela atual tem fundo `secondary` |
 | Posição manual de investimento | `ValueRow` + `FormPanel` | Na tela Investimentos, a linha traz o selo "Manual" (pílula com borda, `text-xs`, `muted-foreground`, ao lado do nome, que é quem encolhe), a instituição e "Atualizado em dd/mm/aaaa". Passados 30 dias, a linha diz "Atualizado em … · Desatualizado", **em texto na cor normal**: vermelho é só para estouro, erro e saldo negativo. Tocar abre o painel (folha de baixo no celular, lateral no tablet, janela no computador) com "Atualizar valor", nome, instituição, tipo em controle segmentado, "Salvar", "Encerrar posição" e "Excluir" (os dois com confirmação, no `ConfirmDialog`; encerrar usa o botão padrão, excluir o destrutivo). Posição do Open Finance não tem ação |
 | Selo de meta vinculada | — | "Vinculada · N itens" em `secondary`, com ícone `link-2`, no cartão da meta. Metas manuais não têm selo |
 | Painel de meta vinculada | `Sheet` / `Dialog` | No lugar de "Registrar aporte", "Registrar retirada" e do histórico, a seção "Itens vinculados" com o saldo de cada item. Item de banco arquivado leva ícone `archive` e o texto "Banco removido do Valora: não conta". Traz as notas "O valor acompanha o saldo e muda na sincronização diária" e "O ritmo vem da variação dos saldos… e mistura aporte e rendimento", e, havendo aportes guardados, uma linha com o valor deles. No formulário, o controle segmentado "Eu informo" / "Vinculada" mostra a lista de contas e investimentos com caixas de seleção, a "Soma atual" e o aviso do item que já está em outra meta; o valor inicial some |
@@ -653,8 +655,15 @@ Formato do shadcn/ui com Tailwind v4. É a cópia exata de `frontend/src/styles/
 @import '@fontsource/montserrat-alternates/700.css';
 
 @custom-variant dark (&:is(.dark *));
-/* Altura que não comporta o menu inteiro (cerca de 760 px): notebooks e celular deitado. */
-@custom-variant short (@media (max-height: 780px));
+/* Altura que não comporta o menu inteiro: notebooks e celular deitado. Ele precisa de 832 px na base
+   de 16 px (gaveta e toque) e de cerca de 730 px na de 14 px (computador com mouse). */
+@custom-variant short {
+  @media (max-height: 780px),
+    (max-height: 835px) and (max-width: 1023px),
+    (max-height: 835px) and (pointer: coarse) {
+    @slot;
+  }
+}
 
 :root {
   color-scheme: light;
