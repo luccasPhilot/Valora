@@ -167,6 +167,31 @@ describe('GET /api/v1/projection', () => {
     ]);
   });
 
+  it('should_not_charge_the_overdue_bill_when_a_refund_completed_its_payment', async () => {
+    // Arrange
+    await insertCheckingAccount(500000);
+    const cardId = await insertCard();
+    await insertBill(cardId, '2026-10-10', { closingDate: '2026-10-03', totalCents: 100000 });
+    const paymentCategoryId = await insertCardPaymentCategory(database.db);
+    const refundCategoryId = await insertCategoryOfKind(database.db, 'expense', 'Compras');
+    await database.db.insert(transactions).values([
+      transactionValues(cardId, {
+        date: '2026-10-05',
+        amountCents: 5000,
+        categoryId: refundCategoryId,
+      }),
+      transactionValues(cardId, {
+        date: '2026-10-10',
+        amountCents: 95000,
+        categoryId: paymentCategoryId,
+      }),
+    ]);
+    // Act
+    const { body } = await getProjection();
+    // Assert
+    expect(body.billsDueCents).toBe(0);
+  });
+
   it('should_keep_the_original_due_date_when_the_bill_is_overdue', async () => {
     // Arrange
     await insertCheckingAccount(500000);

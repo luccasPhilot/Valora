@@ -6,6 +6,7 @@ import {
   type CardPayment,
   findBillsPaidByDebit,
   oldestClosingDate,
+  settleWithRefunds,
 } from '../../../src/modules/credit-card-bills/bill-payments.js';
 import type { StoredBill } from '../../../src/modules/credit-card-bills/bill-selection.js';
 
@@ -144,6 +145,161 @@ describe('applyCardPayments', () => {
     const applied = applyCardPayments([], payments);
     // Assert
     expect(applied).toEqual([]);
+  });
+});
+
+function settledCentsOf(
+  bills: readonly StoredBill[],
+  payments: readonly CardPayment[],
+  refunds: readonly CardPayment[],
+): number[] {
+  return settleWithRefunds(applyCardPayments(bills, payments), payments, refunds).map(
+    (settled) => settled.paidCents,
+  );
+}
+
+describe('settleWithRefunds', () => {
+  it('should_settle_the_bill_when_the_refund_completes_the_payment', () => {
+    // Arrange
+    const bills = [bill('2026-08-11', { totalCents: 150893 })];
+    const payments = [payment('2026-08-18', 145345)];
+    const refunds = [payment('2026-08-13', 5548)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([150893]);
+  });
+
+  it('should_settle_the_bill_when_two_refunds_complete_the_payment', () => {
+    // Arrange
+    const bills = [bill('2026-08-11')];
+    const payments = [payment('2026-08-18', 95000)];
+    const refunds = [payment('2026-08-12', 3000), payment('2026-08-18', 2000)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([100000]);
+  });
+
+  it('should_settle_the_bill_when_only_the_bank_reported_value_completes_the_total', () => {
+    // Arrange
+    const bills = [bill('2026-08-11', { paidCents: 95000 })];
+    const payments = [payment('2026-08-18', 30000)];
+    const refunds = [payment('2026-08-13', 5000)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([100000]);
+  });
+
+  it('should_keep_the_paid_value_when_the_refund_is_one_cent_short', () => {
+    // Arrange
+    const bills = [bill('2026-08-11')];
+    const payments = [payment('2026-08-18', 95000)];
+    const refunds = [payment('2026-08-13', 4999)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([95000]);
+  });
+
+  it('should_keep_the_paid_value_when_the_refund_is_larger_than_the_difference', () => {
+    // Arrange
+    const bills = [bill('2026-08-11')];
+    const payments = [payment('2026-08-18', 95000)];
+    const refunds = [payment('2026-08-13', 8000)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([95000]);
+  });
+
+  it('should_not_add_the_refund_when_the_total_was_paid_in_full', () => {
+    // Arrange
+    const bills = [bill('2026-08-11')];
+    const payments = [payment('2026-08-18')];
+    const refunds = [payment('2026-08-13', 5000)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([100000]);
+  });
+
+  it('should_not_settle_the_bill_when_there_is_a_refund_but_no_payment', () => {
+    // Arrange
+    const bills = [bill('2026-08-11', { totalCents: 5000 })];
+    const payments: CardPayment[] = [];
+    const refunds = [payment('2026-08-13', 5000)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([0]);
+  });
+
+  it('should_ignore_the_refund_when_it_came_on_the_closing_date', () => {
+    // Arrange
+    const bills = [bill('2026-08-11')];
+    const payments = [payment('2026-08-18', 95000)];
+    const refunds = [payment('2026-08-11', 5000)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([95000]);
+  });
+
+  it('should_keep_the_bill_settled_when_another_refund_comes_after_the_payment', () => {
+    // Arrange
+    const bills = [bill('2026-08-11')];
+    const payments = [payment('2026-08-18', 95000)];
+    const refunds = [payment('2026-08-13', 5000), payment('2026-08-25', 7000)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([100000]);
+  });
+
+  it('should_ignore_the_payment_when_it_belongs_to_the_next_cycle', () => {
+    // Arrange
+    const bills = [bill('2026-08-11'), bill('2026-09-11')];
+    const payments = [payment('2026-09-18', 95000)];
+    const refunds = [payment('2026-08-13', 5000)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([0, 95000]);
+  });
+
+  it('should_keep_the_paid_value_when_the_bill_has_no_closing_date', () => {
+    // Arrange
+    const bills = [bill(null, { paidCents: 95000 })];
+    const payments = [payment('2026-08-18', 95000)];
+    const refunds = [payment('2026-08-13', 5000)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([95000]);
+  });
+
+  it('should_keep_the_paid_value_when_there_are_no_refunds', () => {
+    // Arrange
+    const bills = [bill('2026-08-11')];
+    const payments = [payment('2026-08-18', 95000)];
+    const refunds: CardPayment[] = [];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([95000]);
+  });
+
+  it('should_return_no_bills_when_the_card_has_none', () => {
+    // Arrange
+    const bills: StoredBill[] = [];
+    const payments = [payment('2026-08-18')];
+    const refunds = [payment('2026-08-13', 5000)];
+    // Act
+    const paid = settledCentsOf(bills, payments, refunds);
+    // Assert
+    expect(paid).toEqual([]);
   });
 });
 

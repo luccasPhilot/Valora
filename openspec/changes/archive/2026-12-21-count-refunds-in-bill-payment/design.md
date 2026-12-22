@@ -56,7 +56,10 @@ Projeção e Parcelamentos já usam esse serviço e não mudam.
 - [Banco que só informa o pagamento na fatura, sem lançá-lo no extrato do cartão] → Sem a data do pagamento, a regra não vale, e a fatura fica como hoje.
 - [Estorno classificado pelo banco numa categoria de receita ou transferência] → Não conta até o usuário trocar a categoria. O cálculo na leitura se corrige na hora.
 - [Estorno lançado à mão e também recebido do banco] → A soma dobra, a igualdade falha e a fatura continua em aberto. A duplicata já é sugerida em Transações.
+- [Pagamento extra no mesmo ciclo, menor que o estorno, numa fatura já quitada por ele] → A soma passa do total, a igualdade falha e a fatura volta a ficar em aberto. Exemplo: total de 100000, estorno de 5000, pagamento de 95000 e depois mais 2000 adiantados. Aceito: é raro e erra para o lado seguro. Se o extra chegar ao valor do estorno, os pagamentos sozinhos já cobrem o total.
 
 ## Migration Plan
 
 Sem migration. O deploy é o normal (`infra/scripts/deploy.sh`), e voltar a versão desfaz a regra sem deixar resto. Antes, a conferência na `valora_prod_copy` (só leitura) compara as faturas pagas antes e depois: só a de agosto do GOLD deve mudar.
+
+**Conferido em 21/12/2026**, num clone temporário da cópia, já apagado, com a data de 19/12/2026: das 29 faturas, só a de 11/08/2026 mudou (pago 145345 → 150893, `overdue` → `paid`). Compras em andamento: 1 → 0. Quitadas: 6 → 7.

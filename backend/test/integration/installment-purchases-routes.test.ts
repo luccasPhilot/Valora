@@ -5,6 +5,7 @@ import { buildTestApp, type TestApp } from '../helpers/test-app.js';
 import {
   archiveConnection,
   insertAccountWith,
+  insertCardPaymentCategory,
   insertCategoryOfKind,
   insertConnection,
   transactionValues,
@@ -131,6 +132,31 @@ describe('GET /api/v1/installment-purchases', () => {
     const { accountId } = await insertGoldCard();
     await insertInstallment(accountId);
     const [finishedId] = await insertFinishedPurchase(accountId);
+    // Act
+    const { body } = await get('/installment-purchases?status=finished');
+    // Assert
+    expect(body.items.map((item: { id: string }) => item.id)).toEqual([finishedId]);
+  });
+
+  it('should_finish_the_purchase_when_a_refund_completed_the_payment_of_its_bill', async () => {
+    // Arrange
+    const { accountId } = await insertGoldCard();
+    await database.db.update(creditCardBills).set({ paidCents: 0 });
+    const [finishedId] = await insertFinishedPurchase(accountId);
+    const paymentCategoryId = await insertCardPaymentCategory(database.db);
+    const refundCategoryId = await insertCategoryOfKind(database.db, 'expense', 'Compras');
+    await database.db.insert(transactions).values([
+      transactionValues(accountId, {
+        date: '2026-12-13',
+        amountCents: 2000,
+        categoryId: refundCategoryId,
+      }),
+      transactionValues(accountId, {
+        date: '2026-12-18',
+        amountCents: 48000,
+        categoryId: paymentCategoryId,
+      }),
+    ]);
     // Act
     const { body } = await get('/installment-purchases?status=finished');
     // Assert

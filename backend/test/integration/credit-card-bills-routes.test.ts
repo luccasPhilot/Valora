@@ -191,6 +191,109 @@ describe('GET /api/v1/credit-card-bills paid on the card statement', () => {
   });
 });
 
+describe('GET /api/v1/credit-card-bills settled with a refund', () => {
+  /** Fatura de 100000 fechada em 03/10 e vencida, com 95000 pagos no extrato em 10/10. */
+  async function insertPartiallyPaidCard() {
+    const accountId = await insertCard();
+    await insertUnreportedBill(accountId);
+    await insertStatementEntry(accountId, { amountCents: 95000 });
+    return accountId;
+  }
+
+  async function insertRefund(
+    accountId: string,
+    overrides: Partial<typeof transactions.$inferInsert> = {},
+  ) {
+    await database.db
+      .insert(transactions)
+      .values(
+        transactionValues(accountId, { date: '2026-10-05', amountCents: 5000, ...overrides }),
+      );
+  }
+
+  it('should_pay_the_bill_when_the_refund_completes_the_payment', async () => {
+    // Arrange
+    const accountId = await insertPartiallyPaidCard();
+    const categoryId = await insertCategoryOfKind(database.db, 'expense', 'Compras');
+    await insertRefund(accountId, { categoryId });
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    // Quitada e vencida, ela dá lugar à fatura montada pelo saldo do cartão (zero), sem id.
+    expect(currentBill).toMatchObject({ id: null, status: 'paid' });
+  });
+
+  it.each([
+    ['pending', { status: 'pending' }],
+    ['entered_by_hand', { source: 'manual' }],
+  ] as const)('should_pay_the_bill_when_the_refund_is_%s', async (_case, overrides) => {
+    // Arrange
+    const accountId = await insertPartiallyPaidCard();
+    const categoryId = await insertCategoryOfKind(database.db, 'expense', 'Compras');
+    await insertRefund(accountId, { categoryId, ...overrides });
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill).toMatchObject({ id: null, status: 'paid' });
+  });
+
+  it('should_keep_the_stored_paid_value_when_the_refund_settles_the_bill', async () => {
+    // Arrange
+    const accountId = await insertPartiallyPaidCard();
+    const categoryId = await insertCategoryOfKind(database.db, 'expense', 'Compras');
+    await insertRefund(accountId, { categoryId });
+    // Act
+    await getBills();
+    // Assert
+    const [bill] = await database.db.select().from(creditCardBills);
+    expect(bill?.paidCents).toBe(0);
+  });
+
+  it('should_keep_the_bill_overdue_when_the_refund_does_not_complete_the_total', async () => {
+    // Arrange
+    const accountId = await insertPartiallyPaidCard();
+    const categoryId = await insertCategoryOfKind(database.db, 'expense', 'Compras');
+    await insertRefund(accountId, { categoryId, amountCents: 3000 });
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill).toMatchObject({ paidCents: 95000, status: 'overdue' });
+  });
+
+  it('should_keep_the_bill_overdue_when_the_entry_has_no_category', async () => {
+    // Arrange
+    const accountId = await insertPartiallyPaidCard();
+    await insertRefund(accountId, { categoryId: null });
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill).toMatchObject({ paidCents: 95000, status: 'overdue' });
+  });
+
+  it('should_keep_the_bill_overdue_when_the_entry_is_income', async () => {
+    // Arrange
+    const accountId = await insertPartiallyPaidCard();
+    const categoryId = await insertCategoryOfKind(database.db, 'income', 'Reembolsos');
+    await insertRefund(accountId, { categoryId });
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill).toMatchObject({ paidCents: 95000, status: 'overdue' });
+  });
+
+  it('should_keep_the_bill_overdue_when_the_refund_is_on_another_card', async () => {
+    // Arrange
+    const accountId = await insertPartiallyPaidCard();
+    const otherCardId = await insertCard({ name: 'Cartão Master' });
+    const categoryId = await insertCategoryOfKind(database.db, 'expense', 'Compras');
+    await insertRefund(otherCardId, { categoryId });
+    // Act
+    const currentBill = await getCurrentBill(accountId);
+    // Assert
+    expect(currentBill).toMatchObject({ paidCents: 95000, status: 'overdue' });
+  });
+});
+
 describe('GET /api/v1/credit-card-bills paid from the bank account', () => {
   async function insertBankWithCard() {
     const connectionId = await insertConnection(database.db, { institutionName: 'Banco A' });
