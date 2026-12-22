@@ -5,7 +5,12 @@ import {
   buildSchedules,
   type PurchaseSchedule,
 } from '../installment-purchases/installment-schedule.js';
-import { applyCardPayments, findBillsPaidByDebit, oldestClosingDate } from './bill-payments.js';
+import {
+  applyCardPayments,
+  findBillsPaidByDebit,
+  oldestClosingDate,
+  settleWithRefunds,
+} from './bill-payments.js';
 import { type BillView, fallbackCurrentBill, selectBills } from './bill-selection.js';
 import { type BillStatus, billStatus } from './bill-status.js';
 import type {
@@ -78,7 +83,10 @@ export class CreditCardBillsService {
     );
   }
 
-  /** As faturas de cada cartão, com o valor pago já considerando o extrato dele e a conta do banco. */
+  /**
+   * As faturas de cada cartão, com o valor pago já considerando o extrato dele, os estornos e a
+   * conta do banco.
+   */
   private async findBillsByCard(cardIds: readonly string[]): Promise<Map<string, CardBill[]>> {
     const { repository } = this.deps;
     // O débito pode ter pago um cartão oculto do mesmo banco: ele também entra na comparação.
@@ -87,21 +95,31 @@ export class CreditCardBillsService {
     const billsByCard = groupByAccount(bills);
     const afterDate = oldestClosingDate(bills);
     if (afterDate === null) return billsByCard;
-    const [payments, debits] = await Promise.all([
+    const [payments, refunds, debits] = await Promise.all([
       repository.findPayments(accountIds, afterDate),
+      repository.findRefunds(accountIds, afterDate),
       repository.findAccountDebits(accountIds, afterDate),
     ]);
     const paymentsByCard = groupByAccount(payments);
+    const refundsByCard = groupByAccount(refunds);
     const debitedBillIds = findBillsPaidByDebit(billsByCard, debits);
     return new Map(
-      [...billsByCard].map(([accountId, cardBills]) => [
-        accountId,
-        applyCardPayments(cardBills, paymentsByCard.get(accountId) ?? []).map((bill) =>
-          debitedBillIds.has(bill.id)
-            ? { ...bill, paidCents: Math.max(bill.paidCents, bill.totalCents) }
-            : bill,
-        ),
-      ]),
+      [...billsByCard].map(([accountId, cardBills]) => {
+        const cardPayments = paymentsByCard.get(accountId) ?? [];
+        const paidBills = settleWithRefunds(
+          applyCardPayments(cardBills, cardPayments),
+          cardPayments,
+          refundsByCard.get(accountId) ?? [],
+        );
+        return [
+          accountId,
+          paidBills.map((bill) =>
+            debitedBillIds.has(bill.id)
+              ? { ...bill, paidCents: Math.max(bill.paidCents, bill.totalCents) }
+              : bill,
+          ),
+        ];
+      }),
     );
   }
 

@@ -6,6 +6,9 @@ export interface CardPayment {
   readonly amountCents: number;
 }
 
+/** Estorno no cartão: entrada numa categoria de despesa. */
+export type CardRefund = CardPayment;
+
 /** Saída "Pagamento de fatura" numa conta do mesmo banco do cartão, com o valor já positivo. */
 export interface AccountDebit extends CardPayment {
   readonly transactionId: string;
@@ -29,6 +32,10 @@ function isInCycle(date: string, closingDate: string, closingDates: readonly str
   return date > closingDate && (cycleEnd === null || date <= cycleEnd);
 }
 
+function sumCents(entries: readonly CardPayment[]): number {
+  return entries.reduce((sum, entry) => sum + entry.amountCents, 0);
+}
+
 /**
  * Nem todo conector informa o pagamento na fatura. Vale o maior entre o informado e o que está no
  * extrato do cartão: quem informa costuma mandar o mesmo pagamento nos dois, e somar contaria em
@@ -42,10 +49,46 @@ export function applyCardPayments<T extends StoredBill>(
   return bills.map((bill) => {
     const { closingDate } = bill;
     if (closingDate === null) return bill;
-    const statementCents = payments
-      .filter(({ date }) => isInCycle(date, closingDate, closingDates))
-      .reduce((sum, payment) => sum + payment.amountCents, 0);
+    const statementCents = sumCents(
+      payments.filter(({ date }) => isInCycle(date, closingDate, closingDates)),
+    );
     return { ...bill, paidCents: Math.max(bill.paidCents, statementCents) };
+  });
+}
+
+/** Nulo quando nenhum pagamento caiu no ciclo da fatura. */
+function lastPaymentDateInCycle(
+  payments: readonly CardPayment[],
+  closingDate: string,
+  closingDates: readonly string[],
+): string | null {
+  const paymentDates = payments
+    .map(({ date }) => date)
+    .filter((date) => isInCycle(date, closingDate, closingDates));
+  return paymentDates.sort().at(-1) ?? null;
+}
+
+/**
+ * Quita a fatura em que o pagamento foi menor porque a loja devolveu a diferença no cartão. O
+ * estorno pode ter abatido a fatura seguinte, e não esta: por isso só vale com a soma exata e só até
+ * o último pagamento, o que o banco já tinha abatido. Na dúvida, a fatura continua em aberto. Recebe
+ * as faturas de um único cartão, já com o valor pago de `applyCardPayments`.
+ */
+export function settleWithRefunds<T extends StoredBill>(
+  bills: readonly T[],
+  payments: readonly CardPayment[],
+  refunds: readonly CardRefund[],
+): T[] {
+  const closingDates = closingDatesOf(bills);
+  return bills.map((bill) => {
+    const { closingDate, paidCents, totalCents } = bill;
+    if (closingDate === null || paidCents >= totalCents) return bill;
+    const lastPaymentDate = lastPaymentDateInCycle(payments, closingDate, closingDates);
+    if (lastPaymentDate === null) return bill;
+    const refundCents = sumCents(
+      refunds.filter(({ date }) => date > closingDate && date <= lastPaymentDate),
+    );
+    return paidCents + refundCents === totalCents ? { ...bill, paidCents: totalCents } : bill;
   });
 }
 

@@ -11,7 +11,7 @@ import {
 } from '../../db/schema.js';
 import type { DefaultCategoryKey } from '../categories/seed/default-categories.js';
 import { accountIsOfActiveConnection } from '../connections/active-connection.js';
-import type { AccountDebit, CardPayment } from './bill-payments.js';
+import type { AccountDebit, CardPayment, CardRefund } from './bill-payments.js';
 import type { StoredBill } from './bill-selection.js';
 
 const DATE_PREFIX_PATTERN = /^\d{4}-\d{2}-\d{2}/;
@@ -39,6 +39,10 @@ export interface CardBill extends StoredBill {
 }
 
 export interface CardStatementPayment extends CardPayment {
+  readonly accountId: string;
+}
+
+export interface CardStatementRefund extends CardRefund {
   readonly accountId: string;
 }
 
@@ -132,6 +136,30 @@ export class CreditCardBillsRepository {
         and(
           inArray(transactions.accountId, accountIds),
           inArray(categories.seedKey, [...CARD_STATEMENT_PAYMENT_CATEGORIES]),
+          gt(transactions.amountCents, 0),
+          gt(transactions.date, afterDate),
+        ),
+      );
+  }
+
+  /** Estornos: entradas dos cartões em categorias de despesa, depois de `afterDate`. */
+  async findRefunds(
+    accountIds: readonly string[],
+    afterDate: string,
+  ): Promise<CardStatementRefund[]> {
+    if (accountIds.length === 0) return [];
+    return this.db
+      .select({
+        accountId: transactions.accountId,
+        date: transactions.date,
+        amountCents: transactions.amountCents,
+      })
+      .from(transactions)
+      .innerJoin(categories, eq(categories.id, transactions.categoryId))
+      .where(
+        and(
+          inArray(transactions.accountId, accountIds),
+          eq(categories.kind, 'expense'),
           gt(transactions.amountCents, 0),
           gt(transactions.date, afterDate),
         ),
