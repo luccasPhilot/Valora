@@ -26,6 +26,7 @@ function account(id: string, overrides: Partial<Account> = {}): Account {
     type: 'checking',
     lastDigits: null,
     balanceCents: 1000,
+    currentBillCents: null,
     creditLimitCents: null,
     availableLimitCents: null,
     isHidden: false,

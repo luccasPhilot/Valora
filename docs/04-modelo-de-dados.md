@@ -26,7 +26,7 @@ Confirmadas com os dados reais em 4 de novembro de 2026: 3 bancos pelo conector 
 | Valor convertido | `amountInAccountCurrency` veio nulo em todas | usa `amountInAccountCurrency` quando vier; senão, `amount` |
 | Data | `date` é um instante em UTC: parte vem às 03:00Z (meia-noite em São Paulo), parte com o horário real | o dia em São Paulo (`toSaoPauloDate`) |
 | Pendentes | só apareceram no cartão | `status = 'pending'` |
-| Saldo do cartão | positivo = valor da fatura em aberto | igual, em centavos (não é uma saída) |
+| Saldo do cartão | positivo = limite usado, com as compras parceladas inteiras; não é a fatura (corrigido em 22/12/2026) | igual, em centavos (não é uma saída) |
 | Nome do banco | `connector.name` é sempre "MeuPluggy" e o logo é o do conector, não o do banco | `institution_name` = nome curto do catálogo de marcas quando a primeira conta do tipo `BANK` do item é reconhecida ("Banco Santander Pessoa Física" vira "Santander", o nome que o Pluggy dá ao banco); senão, o nome dessa conta sem espaços nas pontas. O nome original fica no `raw` da conta. `institution_logo_url` fica nulo |
 | Nome da conta corrente e poupança | a razão social do banco ("Banco Santander Pessoa Física") | nome curto do catálogo de marcas quando reconhecido ("Santander"), como o `institution_name`; senão, sem espaços nas pontas. O nome original fica no `raw` |
 | Nome do cartão | nome do produto, às vezes com espaços sobrando no fim | sem espaços nas pontas, nunca encurtado ("Santander Free Visa" continua assim) |
@@ -64,7 +64,7 @@ O que sai quando `archived_at` está preenchido: as contas (e o saldo, as fatura
 | `type` | text | `checking`, `savings`, `credit_card`, `cash` |
 | `name` | text | |
 | `number_last_digits` | text | só os últimos dígitos |
-| `balance_cents` | bigint | saldo; no cartão, o valor da fatura atual; nulo na conta Dinheiro |
+| `balance_cents` | bigint | saldo; no cartão, o limite usado, com as parcelas que ainda vão cair (a fatura atual é [calculada na leitura](03-arquitetura.md#decisões)); nulo na conta Dinheiro |
 | `credit_limit_cents` | bigint | só cartão |
 | `available_limit_cents` | bigint | só cartão |
 | `is_hidden` | boolean | conta que você não quer ver nos totais |
@@ -78,7 +78,7 @@ O que sai quando `archived_at` está preenchido: as contas (e o saldo, as fatura
 |---|---|---|
 | `account_id` | uuid | → `accounts` |
 | `date` | date | |
-| `balance_cents` | bigint | |
+| `balance_cents` | bigint | o mesmo de `accounts` no dia; no cartão, o limite usado |
 | | | chave primária: (`account_id`, `date`) |
 
 **`transactions`**

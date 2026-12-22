@@ -21,7 +21,7 @@ function CreditCardAmounts({ account }: { account: Account }) {
     <>
       <span className="text-xs text-muted-foreground">Fatura atual</span>
       <span className="font-display text-base font-semibold tabular-nums">
-        <Money cents={account.balanceCents ?? 0} />
+        <Money cents={account.currentBillCents ?? 0} />
       </span>
       {account.availableLimitCents !== null ? (
         <span className="text-xs text-muted-foreground">

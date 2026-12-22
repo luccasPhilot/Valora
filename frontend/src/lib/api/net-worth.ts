@@ -8,7 +8,7 @@ import { apiGet } from '../api-client';
 const netWorthPartsShape = {
   accountsCents: z.int(),
   investmentsCents: z.int(),
-  /** Positivo: é quanto se deve nos cartões; a tela mostra com `−`. */
+  /** Positivo: a dívida nos cartões, com as parcelas que ainda vão cair; a tela mostra com `−`. */
   openBillsCents: z.int(),
   netWorthCents: z.int(),
 };

@@ -203,7 +203,7 @@ describe('Relatório de patrimônio — gráficos', () => {
     ).toEqual([1, 1]);
   });
 
-  it('should_list_accounts_investments_and_open_bills_in_the_composition_legend', async () => {
+  it('should_list_accounts_investments_and_card_debt_in_the_composition_legend', async () => {
     // Arrange
     stubReport();
     renderApp(REPORT_PATH);
@@ -211,7 +211,7 @@ describe('Relatório de patrimônio — gráficos', () => {
     const card = await screen.findByRole('region', { name: 'Composição do patrimônio' });
     // Assert
     expect(within(card).getByRole('list')).toHaveTextContent(
-      'ContasInvestimentosFaturas em aberto',
+      'ContasInvestimentosDívida nos cartões',
     );
   });
 
@@ -232,14 +232,14 @@ describe('Relatório de patrimônio — gráficos', () => {
     ]);
   });
 
-  it('should_describe_the_open_bills_with_a_minus_sign_in_the_text_summary_of_the_composition', async () => {
+  it('should_describe_the_card_debt_with_a_minus_sign_in_the_text_summary_of_the_composition', async () => {
     // Arrange
     stubReport();
     renderApp(REPORT_PATH);
     // Act
     const card = await screen.findByRole('region', { name: 'Composição do patrimônio' });
     // Assert
-    expect(card).toHaveTextContent('faturas em aberto − R$ 1.500,00 e patrimônio R$ 15.500,00');
+    expect(card).toHaveTextContent('dívida nos cartões − R$ 1.500,00 e patrimônio R$ 15.500,00');
   });
 
   it('should_mark_the_current_month_as_in_progress_in_text_in_both_charts', async () => {
@@ -313,13 +313,13 @@ describe('Relatório de patrimônio — tabela', () => {
       rows: within(table).getAllByRole('row').length,
       hasTotal: within(table).queryByText('Total do período') !== null,
     }).toEqual({
-      headers: ['Mês', 'Contas', 'Investimentos', 'Faturas em aberto', 'Patrimônio'],
+      headers: ['Mês', 'Contas', 'Investimentos', 'Dívida nos cartões', 'Patrimônio'],
       rows: 4,
       hasTotal: false,
     });
   });
 
-  it('should_show_the_open_bills_with_a_minus_sign', async () => {
+  it('should_show_the_card_debt_with_a_minus_sign', async () => {
     // Arrange
     stubReport();
     renderApp(`${REPORT_PATH}?visao=tabela`);
@@ -364,9 +364,9 @@ describe('Relatório de patrimônio — nota e estados', () => {
     await findFigure('Patrimônio hoje');
     // Assert
     expect(
-      screen.getByText(/^Patrimônio = contas \+ investimentos − faturas em aberto/),
+      screen.getByText(/^Patrimônio = contas \+ investimentos − dívida nos cartões/),
     ).toHaveTextContent(
-      'Um banco removido do Valora sai do patrimônio a partir do dia em que foi arquivado. Gastos no cartão ainda fora de fatura fechada não entram. O histórico começa em 04/09.',
+      'Um banco removido do Valora sai do patrimônio a partir do dia em que foi arquivado. A dívida inclui as parcelas que ainda vão cair. O histórico começa em 04/09.',
     );
   });
 

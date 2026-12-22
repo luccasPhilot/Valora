@@ -61,7 +61,7 @@ function NetWorthSummary({ netWorth }: { netWorth: NetWorth }) {
         <ValueRow title="Contas" value={<Money cents={current.accountsCents} />} />
         <ValueRow title="Investimentos" value={<Money cents={current.investmentsCents} />} />
         <ValueRow
-          title="Faturas em aberto"
+          title="Dívida nos cartões"
           value={<Money cents={-current.openBillsCents} isSigned />}
         />
       </ul>
@@ -118,7 +118,7 @@ function NetWorthBody({ netWorth, period, onPeriodChange }: NetWorthHistoryProps
 }
 
 /**
- * Patrimônio no topo de Investimentos: contas + investimentos − faturas em aberto, a variação no mês
+ * Patrimônio no topo de Investimentos: contas + investimentos − dívida nos cartões, a variação no mês
  * e a evolução mês a mês. Tem os próprios estados: se falhar, o resto da tela continua.
  */
 export function NetWorthCard() {

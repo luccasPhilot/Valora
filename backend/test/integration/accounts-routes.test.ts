@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { creditCardBills, transactions } from '../../src/db/schema.js';
 import { buildTestApp, type TestApp } from '../helpers/test-app.js';
-import { insertAccountWith, insertConnection } from './fixtures.js';
+import { insertAccountWith, insertConnection, transactionValues } from './fixtures.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
+
+// 22/12/2026, meio-dia em São Paulo.
+const NOW = new Date('2026-12-22T15:00:00Z');
 
 let testApp: TestApp;
 let database: ReturnType<typeof connectTestDatabase>;
@@ -10,7 +14,7 @@ let database: ReturnType<typeof connectTestDatabase>;
 beforeEach(async () => {
   database = connectTestDatabase();
   await truncateAllTables(database);
-  testApp = buildTestApp(database);
+  testApp = buildTestApp(database, { now: () => NOW });
 });
 
 afterEach(async () => {
@@ -20,6 +24,37 @@ afterEach(async () => {
 async function getAccounts() {
   const response = await testApp.app.inject({ method: 'GET', url: '/api/v1/accounts' });
   return response.json();
+}
+
+/** O GOLD: fatura de dezembro paga e uma compra de 3 x 13068, inteira no limite usado. */
+async function seedGoldCard(
+  overrides: Parameters<typeof insertAccountWith>[1] = {},
+): Promise<string> {
+  const connectionId = await insertConnection(database.db);
+  const cardId = await insertAccountWith(database.db, {
+    connectionId,
+    type: 'credit_card',
+    name: 'GOLD',
+    balanceCents: 39204,
+    ...overrides,
+  });
+  await database.db.insert(creditCardBills).values({
+    accountId: cardId,
+    pluggyBillId: `bill-${cardId}`,
+    dueDate: '2026-12-18',
+    closingDate: '2026-12-11',
+    totalCents: 11385,
+    paidCents: 11385,
+  });
+  await database.db.insert(transactions).values(
+    transactionValues(cardId, {
+      date: '2026-12-17',
+      amountCents: -13068,
+      installmentNumber: 1,
+      installmentTotal: 3,
+    }),
+  );
+  return cardId;
 }
 
 async function seedChecking(balanceCents: number): Promise<void> {
@@ -52,6 +87,7 @@ describe('GET /api/v1/accounts', () => {
         type: 'checking',
         lastDigits: '1234',
         balanceCents: 300000,
+        currentBillCents: null,
         creditLimitCents: null,
         availableLimitCents: null,
         isHidden: false,
@@ -148,6 +184,73 @@ describe('GET /api/v1/accounts', () => {
     });
   });
 
+  it.each([
+    ['visible', false],
+    ['hidden', true],
+  ])(
+    'should_show_only_the_current_bill_when_the_%s_card_has_later_installments',
+    async (_case, isHidden) => {
+      // Arrange
+      await seedGoldCard({ isHidden });
+      // Act
+      const body = await getAccounts();
+      // Assert
+      expect(body.items[0]).toMatchObject({ balanceCents: 39204, currentBillCents: 13068 });
+    },
+  );
+
+  it('should_show_what_is_left_to_pay_when_the_current_bill_is_partially_paid', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db);
+    const cardId = await insertAccountWith(database.db, {
+      connectionId,
+      type: 'credit_card',
+      balanceCents: 90000,
+    });
+    await database.db.insert(creditCardBills).values({
+      accountId: cardId,
+      pluggyBillId: 'bill-partially-paid',
+      dueDate: '2026-12-28',
+      totalCents: 50000,
+      paidCents: 20000,
+    });
+    // Act
+    const body = await getAccounts();
+    // Assert
+    expect(body.items[0].currentBillCents).toBe(30000);
+  });
+
+  it('should_have_no_current_bill_when_the_bank_gave_no_card_balance', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db);
+    await insertAccountWith(database.db, { connectionId, type: 'credit_card', balanceCents: null });
+    // Act
+    const body = await getAccounts();
+    // Assert
+    expect(body.items[0].currentBillCents).toBeNull();
+  });
+
+  it('should_total_the_current_bills_when_a_card_has_later_installments', async () => {
+    // Arrange
+    await seedGoldCard();
+    const connectionId = await insertConnection(database.db);
+    const elite = { connectionId, type: 'credit_card', name: 'ELITE', balanceCents: 9091 };
+    await insertAccountWith(database.db, elite);
+    // Act
+    const body = await getAccounts();
+    // Assert
+    expect(body.totals.openCreditCardBillsCents).toBe(22159);
+  });
+
+  it('should_leave_the_bill_of_a_hidden_card_out_of_the_total', async () => {
+    // Arrange
+    await seedGoldCard({ isHidden: true });
+    // Act
+    const body = await getAccounts();
+    // Assert
+    expect(body.totals.openCreditCardBillsCents).toBe(0);
+  });
+
   it('should_total_less_when_the_checking_account_is_in_overdraft', async () => {
     // Arrange
     const connectionId = await insertConnection(database.db);
@@ -232,6 +335,19 @@ describe('PATCH /api/v1/accounts/:id', () => {
     });
     // Assert
     expect((await getAccounts()).totals.totalBalanceCents).toBe(285032);
+  });
+
+  it('should_answer_with_the_current_bill_when_the_account_is_a_card', async () => {
+    // Arrange
+    const cardId = await seedGoldCard();
+    // Act
+    const response = await testApp.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/accounts/${cardId}`,
+      payload: { isHidden: true },
+    });
+    // Assert
+    expect(response.json()).toMatchObject({ isHidden: true, currentBillCents: 13068 });
   });
 
   it('should_answer_400_validation_error_when_hiding_the_cash_account', async () => {

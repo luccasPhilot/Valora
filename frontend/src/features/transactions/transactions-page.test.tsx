@@ -304,6 +304,33 @@ describe('filtros', () => {
     ).toEqual([true, true, true, true, true]);
   });
 
+  it('should_focus_the_panel_and_not_a_field_when_the_filters_open_on_a_phone', async () => {
+    // Arrange
+    stubViewport({ viewportWidth: 390 });
+    stubApi();
+    renderPage();
+    await screen.findByText('FARMÁCIA SÃO JOÃO');
+    // Act
+    await userEvent.click(screen.getByRole('button', { name: /Filtros/ }));
+    // Assert
+    const panel = await screen.findByRole('dialog', { name: 'Filtros' });
+    // No iOS, um select que recebe o foco abre o seletor nativo sozinho.
+    expect(panel).toHaveFocus();
+  });
+
+  it('should_show_no_description_when_the_filters_open_on_a_phone', async () => {
+    // Arrange
+    stubViewport({ viewportWidth: 390 });
+    stubApi();
+    renderPage();
+    await screen.findByText('FARMÁCIA SÃO JOÃO');
+    // Act
+    await userEvent.click(screen.getByRole('button', { name: /Filtros/ }));
+    // Assert
+    const panel = await screen.findByRole('dialog', { name: 'Filtros' });
+    expect(panel).not.toHaveAccessibleDescription();
+  });
+
   it('should_show_only_search_period_and_filters_button_when_on_a_desktop', async () => {
     // Arrange
     stubApi();

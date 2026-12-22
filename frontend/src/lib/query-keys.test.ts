@@ -16,6 +16,7 @@ function isInvalidated(change: DataChange, queryKey: QueryKey): boolean {
 }
 
 const TRANSACTION_CHANGE_KEYS = [
+  'accounts',
   'alerts',
   'budgets',
   'credit-card-bills',
@@ -31,7 +32,7 @@ const TRANSACTION_CHANGE_KEYS = [
 ];
 
 describe('invalidationsAfter', () => {
-  it('should_refresh_lists_totals_home_reports_alerts_planning_and_bills_when_transactions_change', () => {
+  it('should_refresh_lists_totals_home_reports_alerts_planning_bills_and_accounts_when_transactions_change', () => {
     // Arrange
     const change = 'transactions';
     // Act
@@ -64,18 +65,21 @@ describe('invalidationsAfter', () => {
     expect(stale).toEqual([false, false]);
   });
 
-  it('should_refresh_budgets_home_reports_alerts_and_summary_when_one_category_changes', () => {
+  it('should_refresh_budgets_home_reports_alerts_summary_and_bills_when_one_category_changes', () => {
     // Arrange
     const change = 'transaction-category';
     // Act
     const names = invalidatedNames(change);
     // Assert
     expect(names).toEqual([
+      'accounts',
       'alerts',
       'budgets',
       'category-rules',
+      'credit-card-bills',
       'dashboard',
       'installment-purchases',
+      'projection',
       'reports',
       'review-count',
       'transaction-detail',

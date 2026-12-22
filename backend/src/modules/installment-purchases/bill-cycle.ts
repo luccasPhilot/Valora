@@ -61,3 +61,16 @@ export function assignBill(
   // Cartão sem faturas: não se sabe o dia do vencimento, só vale como passado no fim do mês.
   return estimatedBill(lastDayOfMonth(chargeDate), today);
 }
+
+/** Vencimento da fatura aberta: a primeira repetição do da última fechada que ainda não passou. */
+export function openBillDueDate(latestDueDate: string, today: string): string {
+  let monthsAhead = 1;
+  while (addMonthsKeepingDay(latestDueDate, monthsAhead) < today) monthsAhead += 1;
+  return addMonthsKeepingDay(latestDueDate, monthsAhead);
+}
+
+/** Mês da fatura aberta (dia 1), na mesma contagem de `assignBill`: serve para comparar as parcelas. */
+export function openBillMonth(bills: readonly CycleBill[], today: string): string {
+  const latest = closedBillsInOrder(bills).at(-1);
+  return firstDayOfMonth(latest ? openBillDueDate(latest.dueDate, today) : today);
+}

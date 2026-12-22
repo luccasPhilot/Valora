@@ -12,7 +12,7 @@ export const NET_WORTH_PERIOD_OPTIONS: readonly SegmentedOption<NetWorthPeriod>[
 ];
 
 export const NET_WORTH_FORMULA_NOTE =
-  'Patrimônio = contas + investimentos − faturas em aberto. Gastos no cartão ainda fora de fatura fechada não entram.';
+  'Patrimônio = contas + investimentos − dívida nos cartões. A dívida inclui as parcelas que ainda vão cair.';
 
 export const MIN_POINTS_FOR_CHART = 2;
 

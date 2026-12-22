@@ -6,7 +6,7 @@ import { apiGet } from '../api-client';
 // (backend/src/modules/credit-card-bills/credit-card-bills.routes.ts).
 
 const billSchema = z.object({
-  /** Nulo na fatura montada a partir do saldo do cartão, quando o banco não manda faturas. */
+  /** Nulo na fatura aberta, que o banco ainda não fechou: a API a calcula pelo saldo do cartão. */
   id: z.uuid().nullable(),
   /** Nulo quando o banco não informa o vencimento. */
   dueDate: z.iso.date().nullable(),
@@ -25,7 +25,9 @@ const cardBillsSchema = z.object({
   institutionName: z.string().nullable(),
   currentBill: billSchema.nullable(),
   upcomingBills: z.array(billSchema),
-  /** Parcelas que ainda virão, somadas pelo mês da fatura (dia 1 do mês). */
+  /** As parcelas que já estão no valor da fatura atual; nulo sem nenhuma. */
+  currentBillInstallments: z.object({ month: z.iso.date(), totalCents: z.int() }).nullable(),
+  /** Parcelas das faturas depois das listadas, somadas pelo mês da fatura (dia 1 do mês). */
   futureInstallments: z.array(
     z.object({
       month: z.iso.date(),
@@ -41,7 +43,7 @@ const creditCardBillsSchema = z.object({ items: z.array(cardBillsSchema) });
 export type Bill = z.infer<typeof billSchema>;
 export type BillStatus = Bill['status'];
 export type CardBills = z.infer<typeof cardBillsSchema>;
-export type InstallmentMonth = CardBills['futureInstallments'][number];
+export type CurrentBillInstallments = NonNullable<CardBills['currentBillInstallments']>;
 
 // Sem paginação: são poucos cartões (no máximo 5 bancos).
 export async function getCreditCardBills(): Promise<CardBills[]> {

@@ -177,8 +177,6 @@ function registerModules(
   app.register(pluggyCategoryMappingsRoutes(categories.pluggyCategoryMappingsService), {
     prefix: API_PREFIX,
   });
-  const accountsService = new AccountsService(new AccountsRepository(database.db));
-  app.register(accountsRoutes(accountsService), { prefix: API_PREFIX });
   const installmentPurchasesRepository = new InstallmentPurchasesRepository(database.db);
   const creditCardBillsService = new CreditCardBillsService({
     repository: new CreditCardBillsRepository(database.db),
@@ -186,6 +184,11 @@ function registerModules(
     now,
   });
   app.register(creditCardBillsRoutes(creditCardBillsService), { prefix: API_PREFIX });
+  const accountsService = new AccountsService(
+    new AccountsRepository(database.db),
+    creditCardBillsService,
+  );
+  app.register(accountsRoutes(accountsService), { prefix: API_PREFIX });
   const installmentPurchasesService = new InstallmentPurchasesService({
     repository: installmentPurchasesRepository,
     bills: creditCardBillsService,

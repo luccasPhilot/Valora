@@ -63,9 +63,9 @@ export function Component() {
     <div className="space-y-4">
       <BackToAccounts />
       <CurrentBillCard card={card} />
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <UpcomingBills bills={card.upcomingBills} />
-        <FutureInstallments accountId={card.accountId} months={card.futureInstallments} />
+        <FutureInstallments card={card} />
       </div>
     </div>
   );

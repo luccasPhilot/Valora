@@ -19,7 +19,7 @@ export interface SnapshotRow {
   readonly archivedOn: string | null;
   /** `AAAA-MM-DD`. */
   readonly date: string;
-  /** No cartão, é a fatura (positiva). */
+  /** No cartão, é o limite usado (positivo). */
   readonly cents: number;
 }
 

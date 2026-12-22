@@ -1,18 +1,22 @@
 # net-worth Specification
 
 ## Purpose
-Patrimônio (contas + investimentos − faturas em aberto): valor de hoje, valor de um dia passado a partir das fotos diárias, pontos mensais, variação no mês, intervalo de meses e o cartão de patrimônio na tela de Investimentos.
+Patrimônio (contas + investimentos − dívida nos cartões): valor de hoje, valor de um dia passado a partir das fotos diárias, pontos mensais, variação no mês, intervalo de meses e o cartão de patrimônio na tela de Investimentos.
 ## Requirements
 ### Requirement: Patrimônio de hoje
-`GET /api/v1/net-worth` MUST devolver `current` com `date` (hoje, em São Paulo), `accountsCents`, `investmentsCents`, `openBillsCents` (positivo) e `netWorthCents`. `accountsCents` MUST ser o saldo total de Contas (corrente e poupança não ocultas, de bancos ativos), `investmentsCents` MUST ser a soma das posições dos investimentos de bancos ativos **e de todas as posições manuais**, `openBillsCents` MUST ser a soma das faturas atuais dos cartões não ocultos de bancos ativos, e `netWorthCents` MUST ser `accountsCents + investmentsCents − openBillsCents`. A conta "Dinheiro" MUST ficar de fora.
+`GET /api/v1/net-worth` MUST devolver `current` com `date` (hoje, em São Paulo), `accountsCents`, `investmentsCents`, `openBillsCents` (positivo) e `netWorthCents`. `accountsCents` MUST ser o saldo total de Contas (corrente e poupança não ocultas, de bancos ativos), `investmentsCents` MUST ser a soma das posições dos investimentos de bancos ativos **e de todas as posições manuais**, `openBillsCents` MUST ser a dívida nos cartões, ou seja, a soma do limite usado dos cartões não ocultos de bancos ativos, com as parcelas que ainda vão cair, e `netWorthCents` MUST ser `accountsCents + investmentsCents − openBillsCents`. A conta "Dinheiro" MUST ficar de fora.
 
 #### Scenario: Soma dos bancos e corretoras
-- **WHEN** as contas somam R$ 5.000,00, os investimentos R$ 12.000,00 e as faturas em aberto R$ 1.500,00
+- **WHEN** as contas somam R$ 5.000,00, os investimentos R$ 12.000,00 e a dívida nos cartões R$ 1.500,00
 - **THEN** `netWorthCents` é `1550000`
 
 #### Scenario: Mesmo número das outras telas
 - **WHEN** a tela de Contas mostra saldo total de R$ 5.000,00 e a de Investimentos R$ 12.000,00
 - **THEN** `accountsCents` é `500000` e `investmentsCents` é `1200000`
+
+#### Scenario: Compra parcelada
+- **WHEN** o único cartão tem `39204` de limite usado e `13068` na fatura atual
+- **THEN** `openBillsCents` é `39204`
 
 #### Scenario: Posição manual entra
 - **WHEN** os investimentos do Open Finance somam R$ 12.000,00 e há uma posição manual de R$ 25.000,00
@@ -31,7 +35,7 @@ Patrimônio (contas + investimentos − faturas em aberto): valor de hoje, valor
 - **THEN** a posição manual continua em `investmentsCents`
 
 #### Scenario: Patrimônio negativo
-- **WHEN** as faturas em aberto passam da soma de contas e investimentos
+- **WHEN** a dívida nos cartões passa da soma de contas e investimentos
 - **THEN** `netWorthCents` é negativo
 
 ### Requirement: Valor do patrimônio num dia
@@ -119,7 +123,7 @@ A API MUST aceitar `from` e `to` no formato `AAAA-MM`. Sem `to`, MUST usar o mê
 - **THEN** a API responde 400 `VALIDATION_ERROR` com `from` em `details`
 
 ### Requirement: Cartão de patrimônio
-O topo da tela Investimentos MUST mostrar o cartão "Patrimônio" com o total, a variação no mês (ícone e texto, só quando houver), as linhas "Contas", "Investimentos" e "Faturas em aberto" (com `−`) e o gráfico de área mês a mês, com controle "6 meses" / "12 meses" (padrão 12). O gráfico MUST ser desenhado só com 2 ou mais pontos; com menos, o cartão MUST dizer desde quando há histórico. MUST trazer a nota da fórmula e do que não entra, um resumo em texto para leitor de tela, os estados carregando e erro (sem derrubar o resto da tela) e respeitar "Ocultar valores". MUST funcionar de 320 px a 1440 px nos dois temas sem rolagem horizontal. O valor só MUST ficar vermelho quando o patrimônio for negativo.
+O topo da tela Investimentos MUST mostrar o cartão "Patrimônio" com o total, a variação no mês (ícone e texto, só quando houver), as linhas "Contas", "Investimentos" e "Dívida nos cartões" (com `−`) e o gráfico de área mês a mês, com controle "6 meses" / "12 meses" (padrão 12). O gráfico MUST ser desenhado só com 2 ou mais pontos; com menos, o cartão MUST dizer desde quando há histórico. MUST trazer a nota da fórmula, que diz que a dívida nos cartões inclui as parcelas que ainda vão cair, um resumo em texto para leitor de tela, os estados carregando e erro (sem derrubar o resto da tela) e respeitar "Ocultar valores". MUST funcionar de 320 px a 1440 px nos dois temas sem rolagem horizontal. O valor só MUST ficar vermelho quando o patrimônio for negativo.
 
 #### Scenario: Histórico curto
 - **WHEN** só existe o ponto do mês atual e a primeira foto é de 04/11

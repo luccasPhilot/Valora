@@ -11,6 +11,7 @@ function account(type: Account['type']): Account {
     type,
     lastDigits: null,
     balanceCents: 0,
+    currentBillCents: null,
     creditLimitCents: null,
     availableLimitCents: null,
     isHidden: false,

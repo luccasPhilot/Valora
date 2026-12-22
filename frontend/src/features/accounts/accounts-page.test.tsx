@@ -35,6 +35,7 @@ function account(id: number, overrides: Record<string, unknown> = {}) {
     type: 'checking',
     lastDigits: '1234',
     balanceCents: 300000,
+    currentBillCents: null,
     creditLimitCents: null,
     availableLimitCents: null,
     isHidden: false,
@@ -55,6 +56,7 @@ const CREDIT_CARD = account(3, {
   type: 'credit_card',
   lastDigits: '9012',
   balanceCents: 90000,
+  currentBillCents: 90000,
   creditLimitCents: 500000,
   availableLimitCents: 410000,
 });
@@ -251,6 +253,26 @@ describe('AccountsPage institutions', () => {
     expect(card).toHaveTextContent('Fatura atual');
     expect(card).toHaveTextContent('R$ 900,00');
     expect(card).toHaveTextContent('Limite disponível R$ 4.100,00');
+  });
+
+  it('should_show_the_current_bill_and_not_the_used_limit_when_there_are_installments_ahead', async () => {
+    // Arrange
+    const gold = {
+      name: 'GOLD',
+      type: 'credit_card',
+      balanceCents: 39204,
+      currentBillCents: 13068,
+    };
+    stubRoutes({ 'GET /api/v1/accounts': overview([account(6, gold)]) });
+    renderPage();
+    const row = await screen.findByRole('button', { name: /GOLD/ });
+    // Act
+    await userEvent.click(row);
+    // Assert
+    expect(row).toHaveTextContent('Fatura atualR$ 130,68');
+    expect(await screen.findByRole('dialog', { name: 'GOLD' })).toHaveTextContent(
+      'Fatura atualR$ 130,68',
+    );
   });
 
   it('should_show_a_negative_balance_in_destructive_color_when_the_account_is_overdrawn', async () => {

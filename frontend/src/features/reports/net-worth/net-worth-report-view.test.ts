@@ -168,18 +168,18 @@ describe('describeHistoryStart', () => {
 });
 
 describe('describeCreditBills', () => {
-  it('should_explain_the_plus_sign_when_open_bills_are_a_credit', () => {
+  it('should_explain_the_plus_sign_when_the_card_debt_is_a_credit', () => {
     // Arrange
     const openBillsCents = -183260;
     // Act
     const note = describeCreditBills(openBillsCents);
     // Assert
     expect(note).toBe(
-      'Faturas em aberto com + são crédito no cartão: somam ao patrimônio em vez de descontar.',
+      'Dívida nos cartões com + é crédito no cartão: soma ao patrimônio em vez de descontar.',
     );
   });
 
-  it('should_return_null_when_open_bills_are_a_debt', () => {
+  it('should_return_null_when_there_is_card_debt', () => {
     // Arrange
     const openBillsCents = 50000;
     // Act

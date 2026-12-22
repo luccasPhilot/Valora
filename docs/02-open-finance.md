@@ -74,6 +74,8 @@ No MeuPluggy, o conector se chama sempre "MeuPluggy", qualquer que seja o banco.
 | Crédito | empréstimos, financiamentos, parcelas |
 | Investimentos | CDB, LCI, LCA, debêntures, CRI, CRA, Tesouro, fundos, renda variável, câmbio |
 
+**O saldo do cartão não é a fatura.** No Open Finance, o `balance` de um cartão é o limite usado: tudo o que se deve nele, com as compras parceladas inteiras ([documentação do Pluggy](https://docs.pluggy.ai/docs/accounts)). O Pluggy só manda as faturas fechadas, então a que ainda está aberta é calculada pelo Valora ([regra](01-produto.md#parcelamentos)).
+
 A página do Meu Pluggy avisa que alguns conectores de corretoras e bancos de investimento funcionam de forma diferente. Na dúvida sobre uma instituição específica, pergunte no Discord do Pluggy.
 
 **Fica de fora:**
@@ -121,6 +123,7 @@ De qualquer forma, conexões podem expirar ou ser revogadas. **O Valora precisa 
 - [Meu Pluggy: página oficial](https://www.pluggy.ai/meu-pluggy)
 - [Meu Pluggy: GitHub oficial](https://github.com/pluggyai/meu-pluggy)
 - [Pluggy: preços](https://www.pluggy.ai/en/pricing)
+- [Pluggy: contas e saldo do cartão](https://docs.pluggy.ai/docs/accounts)
 - [Actual Budget: integração com Pluggy.ai](https://actualbudget.org/docs/advanced/bank-sync/pluggyai)
 - [Belvo: limites de consulta do Open Finance Brasil](https://developers.belvo.com/products/aggregation_brazil/aggregation-brazil-data-retrieval-limits)
 - [Finsiders: BC acaba com limite de 12 meses](https://finsidersbrasil.com.br/regulamentacao/bc-acaba-com-limite-de-12-meses-para-compartilhamento-de-dados-no-open-finance)

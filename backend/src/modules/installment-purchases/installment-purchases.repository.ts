@@ -67,6 +67,15 @@ function selectInstallments(db: DbExecutor) {
 
 type InstallmentRow = Awaited<ReturnType<typeof selectInstallments>>[number];
 
+/** Parcela de saída do Open Finance num cartão de banco ativo. */
+const isInstallmentCharge = and(
+  eq(accounts.type, 'credit_card'),
+  accountIsOfActiveConnection,
+  eq(transactions.source, 'open_finance'),
+  gt(transactions.installmentTotal, 1),
+  lt(transactions.amountCents, 0),
+);
+
 function toRecords(row: InstallmentRow): InstallmentRecord[] {
   const { installmentNumber, installmentTotal, category, institutionName } = row;
   if (installmentNumber === null || installmentTotal === null) return [];
@@ -107,14 +116,19 @@ export class InstallmentPurchasesRepository {
     if (cardIds?.length === 0) return [];
     const rows = await selectInstallments(this.db).where(
       and(
-        eq(accounts.type, 'credit_card'),
+        isInstallmentCharge,
         eq(accounts.isHidden, false),
-        accountIsOfActiveConnection,
-        eq(transactions.source, 'open_finance'),
-        gt(transactions.installmentTotal, 1),
-        lt(transactions.amountCents, 0),
         cardIds ? inArray(accounts.id, [...cardIds]) : undefined,
       ),
+    );
+    return rows.flatMap(toRecords);
+  }
+
+  /** As parcelas dos cartões informados, inclusive dos ocultos: a tela Contas mostra a fatura deles. */
+  async findInstallmentsOfCards(cardIds: readonly string[]): Promise<InstallmentRecord[]> {
+    if (cardIds.length === 0) return [];
+    const rows = await selectInstallments(this.db).where(
+      and(isInstallmentCharge, inArray(accounts.id, [...cardIds])),
     );
     return rows.flatMap(toRecords);
   }

@@ -137,13 +137,13 @@ O id da compra MUST ser o id da transação da menor parcela recebida dela. `GET
 ### Requirement: Tela Parcelamentos
 A tela `/parcelamentos` MUST aparecer no menu, no grupo "Planejamento", com o nome "Parcelamentos" e o ícone `layers`. A tela MUST mostrar:
 - o cartão-herói "Falta pagar em parcelas", com o total que falta, e o contexto "em N compras · última parcela em <mês de ano>";
-- "Comprometido por mês": as somas de `months` numa lista de barras horizontais numa cor só (`primary`), com o mês da fatura e o valor;
+- "Comprometido por mês": as somas de `months` numa lista simples, com o mês da fatura e o valor, sem barra;
 - "Limite ocupado por parcelas": uma linha por cartão, com nome e final, o valor que falta e "X% do limite", ou só o valor quando o banco não informar o limite;
 - o filtro "Cartão" (Todos ou um cartão), guardado no endereço (`?cartao=<id>`);
 - a lista "Em andamento": uma linha por compra, com o logo do estabelecimento ou o ícone da categoria, a descrição, o selo "1 de 3", "Cartão · comprada em dd/mm/aaaa", o valor da parcela, uma barra de progresso das parcelas pagas (`primary`), "Pago R$ X · Falta R$ Y" e "Última parcela na fatura de <mês de ano>". Tocar na linha abre o detalhe da compra. Ela mostra as 5 primeiras e "Mostrar mais N";
 - a seção recolhida "Quitadas (N)", com a mesma linha e paginação.
 
-As barras e o progresso MUST NOT usar a cor do status de orçamento nem vermelho. A tela MUST ter os estados carregando (skeleton), vazio e erro, funcionar de 320 px a 1440 px nos dois temas sem rolagem horizontal e respeitar "Ocultar valores". O título da aba MUST ser "Parcelamentos | Valora".
+A barra de progresso MUST NOT usar a cor do status de orçamento nem vermelho. A tela MUST ter os estados carregando (skeleton), vazio e erro, funcionar de 320 px a 1440 px nos dois temas sem rolagem horizontal e respeitar "Ocultar valores". O título da aba MUST ser "Parcelamentos | Valora".
 
 #### Scenario: Compra recém-feita
 - **WHEN** a única compra em andamento é a de 3 × R$ 130,68, comprada em 17/12/2026, sem parcela paga
@@ -155,11 +155,11 @@ As barras e o progresso MUST NOT usar a cor do status de orçamento nem vermelho
 
 #### Scenario: Filtro por cartão
 - **WHEN** o usuário escolhe o cartão GOLD no filtro
-- **THEN** o endereço passa a ter `?cartao=<id do GOLD>`, e o herói, as barras, o limite e as listas mostram só o GOLD
+- **THEN** o endereço passa a ter `?cartao=<id do GOLD>`, e o herói, os meses, o limite e as listas mostram só o GOLD
 
 #### Scenario: Valores ocultos
 - **WHEN** "Ocultar valores" está ligado
-- **THEN** os valores viram `R$ ••••`, e o número de parcelas e as barras continuam
+- **THEN** os valores viram `R$ ••••`, e o número de parcelas e as barras de progresso continuam
 
 #### Scenario: Erro
 - **WHEN** a API falha ou responde fora do formato

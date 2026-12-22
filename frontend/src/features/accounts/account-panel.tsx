@@ -34,7 +34,7 @@ function AccountDetails({ account }: { account: Account }) {
       <DetailRow label="Tipo">{ACCOUNT_TYPE_LABELS[account.type]}</DetailRow>
       {account.lastDigits ? <DetailRow label="Final">{account.lastDigits}</DetailRow> : null}
       <DetailRow label={isCreditCard ? 'Fatura atual' : 'Saldo'}>
-        <Money cents={account.balanceCents ?? 0} />
+        <Money cents={(isCreditCard ? account.currentBillCents : account.balanceCents) ?? 0} />
       </DetailRow>
       {isCreditCard && account.creditLimitCents !== null ? (
         <DetailRow label="Limite total">

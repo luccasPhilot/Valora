@@ -24,9 +24,11 @@ interface FormPanelProps {
   open: boolean;
   onOpenChange: (isOpen: boolean) => void;
   title: string;
-  description: string;
+  description?: string;
   /** Seletor CSS do campo que recebe o foco ao abrir; sem ele vale o padrão do Radix (primeiro item). */
   focusOnOpenSelector?: string;
+  /** Ao abrir, o foco vai para o próprio painel: no iOS, um `<select>` focado abre o seletor sozinho. */
+  shouldFocusPanelOnOpen?: boolean;
   children: ReactNode;
 }
 
@@ -40,6 +42,11 @@ function focusFieldOnOpen(selector: string | undefined) {
   };
 }
 
+function focusPanelOnOpen(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement | null)?.focus();
+}
+
 /** Formulário em painel: `Sheet` de baixo no celular, `Sheet` lateral no tablet, `Dialog` no computador. */
 export function FormPanel({
   open,
@@ -47,11 +54,14 @@ export function FormPanel({
   title,
   description,
   focusOnOpenSelector,
+  shouldFocusPanelOnOpen = false,
   children,
 }: FormPanelProps) {
   const isPhone = useMediaQuery(PHONE_QUERY);
   const isTablet = useMediaQuery(TABLET_QUERY);
-  const onOpenAutoFocus = focusFieldOnOpen(focusOnOpenSelector);
+  const onOpenAutoFocus = shouldFocusPanelOnOpen
+    ? focusPanelOnOpen
+    : focusFieldOnOpen(focusOnOpenSelector);
 
   if (!isTablet) {
     return (
@@ -59,7 +69,7 @@ export function FormPanel({
         <DialogContent onOpenAutoFocus={onOpenAutoFocus}>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
+            {description ? <DialogDescription>{description}</DialogDescription> : null}
           </DialogHeader>
           {children}
         </DialogContent>
@@ -79,7 +89,7 @@ export function FormPanel({
       >
         <SheetHeader className="pr-14">
           <SheetTitle className="font-display text-xl">{title}</SheetTitle>
-          <SheetDescription>{description}</SheetDescription>
+          {description ? <SheetDescription>{description}</SheetDescription> : null}
         </SheetHeader>
         <div className="px-4 pb-4">{children}</div>
       </SheetContent>

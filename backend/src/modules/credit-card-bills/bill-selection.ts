@@ -1,4 +1,5 @@
-import { addMonthsKeepingDay, nextOccurrenceOfDay } from '../../shared/dates.js';
+import { nextOccurrenceOfDay } from '../../shared/dates.js';
+import { openBillDueDate } from '../installment-purchases/bill-cycle.js';
 import { type BillStatus, billStatus } from './bill-status.js';
 
 const MAX_UPCOMING_BILLS = 3;
@@ -28,7 +29,15 @@ export interface SelectedBills {
   readonly upcoming: readonly BillView[];
 }
 
-export interface BalanceFallback {
+export interface OpenBillDiscounts {
+  /** Parcelas das faturas seguintes à aberta. */
+  readonly laterInstallmentsCents: number;
+  /** Parte da última fatura que só o débito na conta pagou: o banco ainda não liberou esse limite. */
+  readonly unreleasedCents: number;
+}
+
+export interface BalanceFallback extends OpenBillDiscounts {
+  /** Limite usado do cartão: tudo o que se deve, inclusive as parcelas que ainda vão cair. */
   readonly balanceCents: number | null;
   /** Vencimento que vem nos dados da conta. Guarda o da última fatura e costuma estar velho. */
   readonly accountDueDate: string | null;
@@ -48,10 +57,10 @@ function toView(bill: StoredBill, today: string): BillView {
   };
 }
 
-// O Pluggy só devolve faturas já fechadas: a fatura aberta (a do saldo da conta) não está na lista.
+// O Pluggy só devolve faturas já fechadas: a fatura aberta não está na lista.
 // Atual, nesta ordem: a primeira fatura fechada não paga que vence de hoje em diante; a última
 // fatura, se já venceu sem pagamento (só a última: um pagamento parcial antigo não conta). Sem
-// nenhuma das duas, quem responde é o saldo da conta (`fallbackCurrentBill`).
+// nenhuma das duas, a atual é a aberta, calculada pelo saldo da conta (`fallbackCurrentBill`).
 function pickCurrent(bills: readonly StoredBill[], today: string): StoredBill | null {
   const firstUnpaidUpcoming = bills.find(
     (bill) => bill.dueDate >= today && billStatus(bill, today) !== 'paid',
@@ -83,13 +92,6 @@ interface ResolvedDueDate {
   readonly isEstimated: boolean;
 }
 
-// A fatura aberta vence um mês depois da última fechada; se esse dia já passou, o dia do mês se repete a partir de hoje.
-function estimateFromLatestBill(latestBillDueDate: string, today: string): ResolvedDueDate {
-  const nextDueDate = addMonthsKeepingDay(latestBillDueDate, 1);
-  const dueDate = nextDueDate >= today ? nextDueDate : nextOccurrenceOfDay(nextDueDate, today);
-  return { dueDate, isEstimated: true };
-}
-
 // Sem faturas gravadas, vale o vencimento dos dados da conta: é o da última fatura e costuma estar velho.
 function resolveFromAccount(accountDueDate: string | null, today: string): ResolvedDueDate {
   if (accountDueDate === null) return { dueDate: null, isEstimated: false };
@@ -99,27 +101,38 @@ function resolveFromAccount(accountDueDate: string | null, today: string): Resol
 
 function resolveDueDate(fallback: BalanceFallback, today: string): ResolvedDueDate {
   if (fallback.latestBillDueDate !== null) {
-    return estimateFromLatestBill(fallback.latestBillDueDate, today);
+    return { dueDate: openBillDueDate(fallback.latestBillDueDate, today), isEstimated: true };
   }
   return resolveFromAccount(fallback.accountDueDate, today);
 }
 
 /**
- * Fatura atual a partir do saldo da conta, para o cartão sem fatura fechada pendente (ou sem
+ * Quanto do limite usado é da fatura aberta. Um desconto maior que o valor não é feito: o saldo não o
+ * inclui. As parcelas vêm primeiro porque sempre ocupam o limite; a fatura paga pode já ter saído dele.
+ */
+export function openBillCents(balanceCents: number, discounts: OpenBillDiscounts): number {
+  return [discounts.laterInstallmentsCents, discounts.unreleasedCents].reduce(
+    (cents, discountCents) => (discountCents > cents ? cents : cents - discountCents),
+    balanceCents,
+  );
+}
+
+/**
+ * A fatura aberta, calculada pelo saldo da conta, para o cartão sem fatura fechada pendente (ou sem
  * faturas gravadas). Nunca inventa as próximas. Fatura zerada não precisa de vencimento.
  */
 export function fallbackCurrentBill(fallback: BalanceFallback, today: string): BillView | null {
-  const { balanceCents } = fallback;
-  if (balanceCents === null) return null;
+  if (fallback.balanceCents === null) return null;
+  const totalCents = openBillCents(fallback.balanceCents, fallback);
   const { dueDate, isEstimated } =
-    balanceCents > 0 ? resolveDueDate(fallback, today) : { dueDate: null, isEstimated: false };
+    totalCents > 0 ? resolveDueDate(fallback, today) : { dueDate: null, isEstimated: false };
   return {
     id: null,
     dueDate,
     isEstimatedDueDate: isEstimated,
     closingDate: null,
-    totalCents: balanceCents,
+    totalCents,
     paidCents: 0,
-    status: billStatus({ totalCents: balanceCents, paidCents: 0, dueDate }, today),
+    status: billStatus({ totalCents, paidCents: 0, dueDate }, today),
   };
 }

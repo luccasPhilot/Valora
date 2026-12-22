@@ -83,7 +83,7 @@ export class NetWorthService {
     return buildCurrent(today, {
       accountsCents: totals.totalBalanceCents,
       investmentsCents: investments.totals.totalCents,
-      openBillsCents: totals.openCreditCardBillsCents,
+      openBillsCents: totals.creditCardDebtCents,
     });
   }
 }

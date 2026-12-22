@@ -3,15 +3,16 @@ import { z } from 'zod';
 
 import { centsSchema } from '../../shared/money.js';
 import { CONNECTION_STATUSES } from '../connections/connections.repository.js';
-import type { AccountRecord } from './accounts.repository.js';
-import type { AccountsService } from './accounts.service.js';
+import type { AccountsService, AccountsWithBills, AccountWithBill } from './accounts.service.js';
 
 const accountResponseSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   type: z.enum(['checking', 'savings', 'credit_card', 'cash']),
   lastDigits: z.string().nullable(),
+  // No cartão, o saldo é o limite usado, com as parcelas que ainda vão cair.
   balanceCents: centsSchema.nullable(),
+  currentBillCents: centsSchema.nullable(),
   creditLimitCents: centsSchema.nullable(),
   availableLimitCents: centsSchema.nullable(),
   isHidden: z.boolean(),
@@ -27,26 +28,29 @@ const accountResponseSchema = z.object({
     .nullable(),
 });
 
+const accountTotalsResponseSchema = z.object({
+  totalBalanceCents: centsSchema,
+  openCreditCardBillsCents: centsSchema,
+  availableCreditCents: centsSchema,
+});
+
 const accountListResponseSchema = z.object({
   items: z.array(accountResponseSchema),
-  totals: z.object({
-    totalBalanceCents: centsSchema,
-    openCreditCardBillsCents: centsSchema,
-    availableCreditCents: centsSchema,
-  }),
+  totals: accountTotalsResponseSchema,
 });
 
 const accountParamsSchema = z.object({ id: z.uuid() });
 const accountUpdateBodySchema = z.object({ isHidden: z.boolean() });
 
 // DTO explícito: o `raw` do Pluggy nunca sai da API.
-function toAccountResponse(account: AccountRecord): z.infer<typeof accountResponseSchema> {
+function toAccountResponse(account: AccountWithBill): z.infer<typeof accountResponseSchema> {
   return {
     id: account.id,
     name: account.name,
     type: account.type,
     lastDigits: account.lastDigits,
     balanceCents: account.balanceCents,
+    currentBillCents: account.currentBillCents,
     creditLimitCents: account.creditLimitCents,
     availableLimitCents: account.availableLimitCents,
     isHidden: account.isHidden,
@@ -61,11 +65,19 @@ function toAccountResponse(account: AccountRecord): z.infer<typeof accountRespon
   };
 }
 
+function toTotalsResponse({
+  totalBalanceCents,
+  openCreditCardBillsCents,
+  availableCreditCents,
+}: AccountsWithBills['totals']): z.infer<typeof accountTotalsResponseSchema> {
+  return { totalBalanceCents, openCreditCardBillsCents, availableCreditCents };
+}
+
 export function accountsRoutes(service: AccountsService): FastifyPluginAsyncZod {
   return async (app) => {
     app.get('/accounts', { schema: { response: { 200: accountListResponseSchema } } }, async () => {
-      const { accounts, totals } = await service.overview();
-      return { items: accounts.map(toAccountResponse), totals };
+      const { accounts, totals } = await service.listWithBills();
+      return { items: accounts.map(toAccountResponse), totals: toTotalsResponse(totals) };
     });
 
     app.patch(
