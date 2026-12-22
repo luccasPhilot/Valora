@@ -374,7 +374,7 @@ export function TransactionFiltersBar({
             open={isPanelOpen}
             onOpenChange={setIsPanelOpen}
             title="Filtros"
-            description="Período, categoria, tipo, origem, conta e etiqueta."
+            shouldFocusPanelOnOpen
           >
             <div className="space-y-4">
               <PeriodFields filters={filters} onChange={onChange} />
