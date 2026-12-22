@@ -24,6 +24,7 @@ const cardBillsResponseSchema = z.object({
   currentBill: billResponseSchema.nullable(),
   upcomingBills: z.array(billResponseSchema),
   // O mês é o do vencimento da fatura em que as parcelas caem.
+  currentBillInstallments: z.object({ month: isoDateSchema, totalCents: centsSchema }).nullable(),
   futureInstallments: z.array(
     z.object({ month: isoDateSchema, totalCents: centsSchema, isEstimated: z.boolean() }),
   ),
@@ -40,6 +41,7 @@ function toCardResponse(card: CardBills): z.infer<typeof cardBillsResponseSchema
     institutionName: card.institutionName,
     currentBill: card.currentBill,
     upcomingBills: [...card.upcomingBills],
+    currentBillInstallments: card.currentBillInstallments,
     futureInstallments: [...card.futureInstallments],
   };
 }

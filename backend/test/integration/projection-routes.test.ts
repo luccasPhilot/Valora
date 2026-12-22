@@ -19,11 +19,13 @@ let testApp: TestApp;
 let database: ReturnType<typeof connectTestDatabase>;
 let expenseCategoryId: string;
 let incomeCategoryId: string;
+let now: Date;
 
 beforeEach(async () => {
+  now = NOW;
   database = connectTestDatabase();
   await truncateAllTables(database);
-  testApp = buildTestApp(database, { now: () => NOW });
+  testApp = buildTestApp(database, { now: () => now });
   expenseCategoryId = await insertCategoryOfKind(database.db, 'expense', 'Moradia');
   incomeCategoryId = await insertCategoryOfKind(database.db, 'income', 'Salário');
 });
@@ -165,6 +167,29 @@ describe('GET /api/v1/projection', () => {
         isEstimatedDate: true,
       },
     ]);
+  });
+
+  it('should_charge_only_the_installment_of_the_month_when_the_purchase_goes_on', async () => {
+    // Arrange: a compra inteira (3 x 13068) já ocupa o limite do cartão.
+    now = new Date('2027-01-02T15:00:00Z');
+    await insertCheckingAccount(500000);
+    const cardId = await insertCard({ balanceCents: 39204 });
+    await insertBill(cardId, '2026-12-18', { closingDate: '2026-12-11', paidCents: 200000 });
+    await database.db.insert(transactions).values(
+      transactionValues(cardId, {
+        date: '2026-12-17',
+        amountCents: -13068,
+        installmentNumber: 1,
+        installmentTotal: 3,
+      }),
+    );
+    // Act
+    const { body } = await getProjection();
+    // Assert
+    expect(body).toMatchObject({
+      billsDueCents: 13068,
+      events: [{ type: 'bill', date: '2027-01-18', amountCents: -13068 }],
+    });
   });
 
   it('should_not_charge_the_overdue_bill_when_a_refund_completed_its_payment', async () => {

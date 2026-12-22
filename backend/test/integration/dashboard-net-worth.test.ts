@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { transactions } from '../../src/db/schema.js';
 import { buildTestApp, type TestApp } from '../helpers/test-app.js';
 import {
   insertAccountSnapshot,
   insertAccountWith,
   insertConnection,
   insertInvestmentWith,
+  transactionValues,
 } from './fixtures.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
 
@@ -74,6 +76,21 @@ describe('GET /api/v1/dashboard — patrimônio', () => {
       investmentsCents: 1_200_000,
       openBillsCents: 150_000,
     });
+  });
+
+  it('should_subtract_the_whole_purchase_when_the_card_has_later_installments', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db);
+    const card = { connectionId, type: 'credit_card', balanceCents: 39_204 };
+    const cardId = await insertAccountWith(database.db, card);
+    const installment = { date: '2026-11-12', installmentNumber: 1, installmentTotal: 3 };
+    await database.db
+      .insert(transactions)
+      .values(transactionValues(cardId, { ...installment, amountCents: -13_068 }));
+    // Act
+    const dashboard = await getJson('/api/v1/dashboard');
+    // Assert
+    expect(dashboard.netWorth).toMatchObject({ openBillsCents: 39_204, totalCents: -39_204 });
   });
 
   it('should_return_zero_investments_and_bills_when_there_are_only_accounts', async () => {

@@ -28,7 +28,7 @@ export interface AccountRecord {
   readonly name: string;
   readonly type: AccountType;
   readonly lastDigits: string | null;
-  /** Nulo na conta "Dinheiro". No cartão, é o valor da fatura atual. */
+  /** Nulo na conta "Dinheiro". No cartão, é o limite usado, com as parcelas que ainda vão cair. */
   readonly balanceCents: number | null;
   readonly creditLimitCents: number | null;
   readonly availableLimitCents: number | null;

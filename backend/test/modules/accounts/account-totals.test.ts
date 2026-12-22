@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { calculateAccountTotals } from '../../../src/modules/accounts/account-totals.js';
+import {
+  calculateAccountTotals,
+  sumOpenBills,
+} from '../../../src/modules/accounts/account-totals.js';
 
 type AccountForTotals = Parameters<typeof calculateAccountTotals>[0][number];
 
@@ -39,13 +42,13 @@ describe('calculateAccountTotals', () => {
     expect(totals.totalBalanceCents).toBe(485032);
   });
 
-  it('should_sum_the_current_bills_of_the_cards_when_they_are_not_hidden', () => {
+  it('should_sum_the_used_limit_of_the_cards_when_they_are_not_hidden', () => {
     // Arrange
     const accounts = [CHECKING, CREDIT_CARD, { ...CREDIT_CARD, balanceCents: 15000 }];
     // Act
     const totals = calculateAccountTotals(accounts);
     // Assert
-    expect(totals.openCreditCardBillsCents).toBe(105000);
+    expect(totals.creditCardDebtCents).toBe(105000);
   });
 
   it('should_sum_the_available_limit_of_the_cards_when_they_are_not_hidden', () => {
@@ -66,7 +69,7 @@ describe('calculateAccountTotals', () => {
     expect(totals.totalBalanceCents).toBe(300000);
   });
 
-  it('should_leave_a_hidden_card_out_of_bills_and_limit_when_it_is_hidden', () => {
+  it('should_leave_a_hidden_card_out_of_debt_and_limit_when_it_is_hidden', () => {
     // Arrange
     const accounts = [{ ...CREDIT_CARD, isHidden: true }];
     // Act
@@ -74,7 +77,7 @@ describe('calculateAccountTotals', () => {
     // Assert
     expect(totals).toEqual({
       totalBalanceCents: 0,
-      openCreditCardBillsCents: 0,
+      creditCardDebtCents: 0,
       availableCreditCents: 0,
     });
   });
@@ -108,8 +111,23 @@ describe('calculateAccountTotals', () => {
     // Assert
     expect(totals).toEqual({
       totalBalanceCents: 0,
-      openCreditCardBillsCents: 0,
+      creditCardDebtCents: 0,
       availableCreditCents: 0,
     });
+  });
+});
+
+describe('sumOpenBills', () => {
+  const GOLD = { isHidden: false, currentBillCents: 13068 };
+  const ELITE = { isHidden: false, currentBillCents: 9091 };
+  const NOT_A_CARD = { isHidden: false, currentBillCents: null };
+
+  it.each([
+    ['there_are_two_cards_and_a_checking_account', [GOLD, ELITE, NOT_A_CARD], 22159],
+    ['one_of_the_cards_is_hidden', [GOLD, { ...ELITE, isHidden: true }], 13068],
+    ['there_are_no_accounts', [], 0],
+  ])('should_sum_the_current_bills_of_visible_cards_when_%s', (_case, accounts, expected) => {
+    // Arrange, Act & Assert
+    expect(sumOpenBills(accounts)).toBe(expected);
   });
 });

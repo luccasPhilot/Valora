@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { transactions } from '../../src/db/schema.js';
 import { buildTestApp, type TestApp } from '../helpers/test-app.js';
 import {
   archiveConnection,
@@ -8,6 +9,7 @@ import {
   insertConnection,
   insertInvestmentSnapshot,
   insertInvestmentWith,
+  transactionValues,
 } from './fixtures.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
 
@@ -55,6 +57,28 @@ describe('GET /api/v1/net-worth — patrimônio de hoje', () => {
       openBillsCents: 150000,
       netWorthCents: 1550000,
     });
+  });
+
+  it('should_subtract_the_whole_purchase_when_the_card_has_later_installments', async () => {
+    // Arrange: compra de 3 x 13068, das quais só uma é da fatura atual.
+    const connectionId = await insertConnection(database.db);
+    const cardId = await insertAccountWith(database.db, {
+      connectionId,
+      type: 'credit_card',
+      balanceCents: 39204,
+    });
+    await database.db.insert(transactions).values(
+      transactionValues(cardId, {
+        date: '2026-11-12',
+        amountCents: -13068,
+        installmentNumber: 1,
+        installmentTotal: 3,
+      }),
+    );
+    // Act
+    const { body } = await getNetWorth();
+    // Assert
+    expect(body.current).toMatchObject({ openBillsCents: 39204, netWorthCents: -39204 });
   });
 
   it('should_leave_out_hidden_accounts_and_the_cash_account', async () => {

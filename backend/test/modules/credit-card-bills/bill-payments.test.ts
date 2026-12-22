@@ -6,6 +6,7 @@ import {
   type CardPayment,
   findBillsPaidByDebit,
   oldestClosingDate,
+  settleWithDebits,
   settleWithRefunds,
 } from '../../../src/modules/credit-card-bills/bill-payments.js';
 import type { StoredBill } from '../../../src/modules/credit-card-bills/bill-selection.js';
@@ -379,6 +380,35 @@ describe('findBillsPaidByDebit', () => {
     const paidIds = findBillsPaidByDebit(billsByCard, []);
     // Assert
     expect(paidIds.size).toBe(0);
+  });
+});
+
+describe('settleWithDebits', () => {
+  const CLOSING_DATE = '2026-10-03';
+  const DEBITED = new Set([bill(CLOSING_DATE).id]);
+
+  it.each([
+    ['nothing', 0, { paidCents: 100000, unreleasedCents: 100000 }],
+    ['part_of_it', 30000, { paidCents: 100000, unreleasedCents: 70000 }],
+    ['all_of_it', 100000, { paidCents: 100000, unreleasedCents: 0 }],
+    ['more_than_it', 120000, { paidCents: 120000, unreleasedCents: 0 }],
+  ])(
+    'should_keep_the_missing_value_unreleased_when_the_card_shows_%s',
+    (_case, paidCents, settled) => {
+      // Arrange
+      const bills = [bill(CLOSING_DATE, { paidCents })];
+      // Act & Assert
+      expect(settleWithDebits(bills, DEBITED)).toMatchObject([settled]);
+    },
+  );
+
+  it('should_keep_the_bill_as_it_is_when_the_account_did_not_pay_it', () => {
+    // Arrange
+    const bills = [bill(CLOSING_DATE, { paidCents: 30000 })];
+    // Act & Assert
+    expect(settleWithDebits(bills, new Set())).toMatchObject([
+      { paidCents: 30000, unreleasedCents: 0 },
+    ]);
   });
 });
 

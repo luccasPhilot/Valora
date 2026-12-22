@@ -16,7 +16,7 @@ const connectionStatusSchema = z.enum(CONNECTION_STATUSES);
 const transactionStatusSchema = z.enum(['pending', 'posted']);
 const transactionSourceSchema = z.enum(['open_finance', 'manual']);
 
-// Só estas contas têm saldo que se explica pelas transações; o do cartão é a fatura.
+// Só estas contas têm saldo que se explica pelas transações; o do cartão é o limite usado.
 const RECONCILED_ACCOUNT_TYPES = ['checking', 'savings'];
 
 export interface ReconciliationAccount {

@@ -28,10 +28,11 @@ export interface CardRecord {
   readonly name: string;
   readonly lastDigits: string | null;
   readonly institutionName: string | null;
-  /** O valor da fatura atual. */
+  /** Limite usado: tudo o que se deve no cartão, inclusive as parcelas que ainda vão cair. */
   readonly balanceCents: number | null;
   /** `creditData.balanceDueDate` dos dados da conta, em AAAA-MM-DD. Costuma estar velho ou nulo. */
   readonly accountDueDate: string | null;
+  readonly isHidden: boolean;
 }
 
 export interface CardBill extends StoredBill {
@@ -56,8 +57,8 @@ function toDueDate(value: string | null): string | null {
 export class CreditCardBillsRepository {
   constructor(private readonly db: DbExecutor) {}
 
-  /** Cartões não ocultos, de bancos ativos. O `raw` fica aqui dentro: só o vencimento sai dele. */
-  async findVisibleCards(): Promise<CardRecord[]> {
+  /** Cartões de bancos ativos, inclusive os ocultos. O `raw` fica aqui dentro: só o vencimento sai dele. */
+  async findCards(): Promise<CardRecord[]> {
     const rows = await this.db
       .select({
         id: accounts.id,
@@ -66,16 +67,11 @@ export class CreditCardBillsRepository {
         institutionName: connections.institutionName,
         balanceCents: accounts.balanceCents,
         rawDueDate: sql<string | null>`${accounts.raw} #>> '{creditData,balanceDueDate}'`,
+        isHidden: accounts.isHidden,
       })
       .from(accounts)
       .leftJoin(connections, eq(connections.id, accounts.connectionId))
-      .where(
-        and(
-          eq(accounts.type, 'credit_card'),
-          eq(accounts.isHidden, false),
-          accountIsOfActiveConnection,
-        ),
-      )
+      .where(and(eq(accounts.type, 'credit_card'), accountIsOfActiveConnection))
       .orderBy(asc(connections.institutionName), asc(accounts.name));
     return rows.map(({ rawDueDate, ...card }) => ({
       ...card,

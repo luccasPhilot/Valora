@@ -121,3 +121,20 @@ export function findBillsPaidByDebit(
   }
   return new Set([...matchesByDebit.values()].filter((billIds) => billIds.length === 1).flat());
 }
+
+/**
+ * Quita as faturas pagas pela conta. O débito costuma chegar antes de o banco liberar o limite do
+ * cartão: `unreleasedCents` é o que o extrato dele ainda não mostra como pago. Recebe as faturas já com
+ * o valor pago no próprio cartão.
+ */
+export function settleWithDebits<T extends StoredBill>(
+  bills: readonly T[],
+  debitedBillIds: ReadonlySet<string>,
+): (T & { readonly unreleasedCents: number })[] {
+  return bills.map((bill) => {
+    const unreleasedCents = debitedBillIds.has(bill.id)
+      ? Math.max(bill.totalCents - bill.paidCents, 0)
+      : 0;
+    return { ...bill, paidCents: bill.paidCents + unreleasedCents, unreleasedCents };
+  });
+}
