@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { DbExecutor } from '../../db/database.js';
@@ -13,7 +13,6 @@ import type { DefaultCategoryKey } from '../categories/seed/default-categories.j
 import { accountIsOfActiveConnection } from '../connections/active-connection.js';
 import type { AccountDebit, CardPayment } from './bill-payments.js';
 import type { StoredBill } from './bill-selection.js';
-import type { InstallmentTransaction } from './installment-projection.js';
 
 const DATE_PREFIX_PATTERN = /^\d{4}-\d{2}-\d{2}/;
 const DATE_LENGTH = 10;
@@ -36,10 +35,6 @@ export interface CardRecord {
 }
 
 export interface CardBill extends StoredBill {
-  readonly accountId: string;
-}
-
-export interface CardInstallment extends InstallmentTransaction {
   readonly accountId: string;
 }
 
@@ -167,36 +162,5 @@ export class CreditCardBillsRepository {
           gt(transactions.date, afterDate),
         ),
       );
-  }
-
-  /** Compras parceladas dos cartões desde `fromDate`: só as saídas, que é o que gera parcela futura. */
-  async findInstallments(
-    accountIds: readonly string[],
-    fromDate: string,
-  ): Promise<CardInstallment[]> {
-    if (accountIds.length === 0) return [];
-    const rows = await this.db
-      .select({
-        accountId: transactions.accountId,
-        descriptionNormalized: transactions.descriptionNormalized,
-        date: transactions.date,
-        amountCents: transactions.amountCents,
-        installmentNumber: transactions.installmentNumber,
-        installmentTotal: transactions.installmentTotal,
-      })
-      .from(transactions)
-      .where(
-        and(
-          inArray(transactions.accountId, accountIds),
-          gt(transactions.installmentTotal, 1),
-          lt(transactions.amountCents, 0),
-          gte(transactions.date, fromDate),
-        ),
-      );
-    return rows.flatMap(({ installmentNumber, installmentTotal, ...row }) =>
-      installmentNumber === null || installmentTotal === null
-        ? []
-        : [{ ...row, installmentNumber, installmentTotal }],
-    );
   }
 }

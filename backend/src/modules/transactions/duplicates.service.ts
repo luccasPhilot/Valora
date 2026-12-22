@@ -1,8 +1,7 @@
 import { NoDuplicatePendingError, NotFoundError } from '../../shared/errors.js';
 import type { BudgetAlertRefresher } from '../alerts/budget-alert-refresher.js';
 import type { PossibleDuplicatesRepository } from './possible-duplicates.repository.js';
-import type { TransactionRecord } from './transactions.repository.js';
-import type { TransactionsService } from './transactions.service.js';
+import type { TransactionsService, TransactionView } from './transactions.service.js';
 
 export type DuplicateResolutionAction = 'merge' | 'keep_both';
 
@@ -19,7 +18,7 @@ export class DuplicatesService {
   async resolve(
     transactionId: string,
     action: DuplicateResolutionAction,
-  ): Promise<TransactionRecord> {
+  ): Promise<TransactionView> {
     const pending = await this.deps.duplicates.findPendingManualId(transactionId);
     if (!pending) throw new NotFoundError(`Transação ${transactionId} não existe`);
     if (pending.manualId === null) {

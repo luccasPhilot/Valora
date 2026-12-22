@@ -21,8 +21,7 @@ import {
 import type { ProjectionService } from '../projection/projection.service.js';
 import type { TransactionReviewService } from '../transactions/transaction-review.service.js';
 import type { TransactionTotalsRepository } from '../transactions/transaction-totals.repository.js';
-import type { TransactionRecord } from '../transactions/transactions.repository.js';
-import type { TransactionsService } from '../transactions/transactions.service.js';
+import type { TransactionsService, TransactionView } from '../transactions/transactions.service.js';
 import {
   buildSpendingBreakdown,
   INCOME_VS_EXPENSE_MONTHS,
@@ -53,7 +52,7 @@ export interface DashboardOverview {
   readonly incomeVsExpense: readonly MonthTotals[];
   readonly spendingByCategory: readonly SpendingItem[];
   readonly budgetsNearLimit: readonly BudgetItem[];
-  readonly latestTransactions: readonly TransactionRecord[];
+  readonly latestTransactions: readonly TransactionView[];
   /** Só existe para o mês atual: para os outros meses a projeção não faz sentido. */
   readonly projection: ProjectionSummary | null;
   readonly goals: GoalsSummary;

@@ -19,11 +19,13 @@ export interface UpsertCounts {
 const HAS_CHANGED = sql`(
   ${transactions.date}, ${transactions.description}, ${transactions.descriptionNormalized},
   ${transactions.amountCents}, ${transactions.status}, ${transactions.pluggyCategory},
-  ${transactions.installmentNumber}, ${transactions.installmentTotal}, ${transactions.raw}
+  ${transactions.installmentNumber}, ${transactions.installmentTotal}, ${transactions.purchaseDate},
+  ${transactions.raw}
 ) is distinct from (
   excluded.date, excluded.description, excluded.description_normalized,
   excluded.amount_cents, excluded.status, excluded.pluggy_category,
-  excluded.installment_number, excluded.installment_total, excluded.raw
+  excluded.installment_number, excluded.installment_total, excluded.purchase_date,
+  excluded.raw
 )`;
 
 /** Pendente que sumiu com decisão do usuário: o que a troca compara e o que ela leva. */
@@ -236,6 +238,7 @@ export class TransactionsRepository {
             pluggyCategory: sql`excluded.pluggy_category`,
             installmentNumber: sql`excluded.installment_number`,
             installmentTotal: sql`excluded.installment_total`,
+            purchaseDate: sql`excluded.purchase_date`,
             raw: sql`excluded.raw`,
             updatedAt: sql`now()`,
           },

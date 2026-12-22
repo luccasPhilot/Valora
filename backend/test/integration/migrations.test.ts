@@ -18,6 +18,7 @@ const JOURNAL = journalSchema.parse(JSON.parse(readFileSync(JOURNAL_FILE, 'utf-8
 const MIGRATION_COUNT = JOURNAL.entries.length;
 const REVIEW_INBOX_MIGRATION = '0012_add_review_inbox';
 const AUTO_REVIEW_MIGRATION = '0016_add_auto_review';
+const PURCHASE_DATE_MIGRATION = '0017_add_purchase_date';
 const REVIEW_CHECK_DATABASE = 'review_migration_check';
 
 /** Cópia da pasta de migrations só até antes de `tag`, para montar um banco no estado anterior. */
@@ -203,6 +204,54 @@ describe('migrations', () => {
           sql`select is_auto_reviewed, reviewed_at is not null as is_reviewed from transactions`,
         );
         expect(result.rows).toEqual([{ is_auto_reviewed: false, is_reviewed: true }]);
+      } finally {
+        await reviewCheck.pool.end();
+        rmSync(previousFolder, { recursive: true, force: true });
+        await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      }
+    });
+  });
+
+  describe('0017_add_purchase_date', () => {
+    const RAW_BY_DESCRIPTION = {
+      'compra à noite': { creditCardMetadata: { purchaseDate: '2026-12-18T01:30:00.000Z' } },
+      'compra à tarde': { creditCardMetadata: { purchaseDate: '2026-12-17T14:40:15.000Z' } },
+      'compra só com o dia': { creditCardMetadata: { purchaseDate: '2026-06-23T00:00:00.000Z' } },
+      'data inválida': { creditCardMetadata: { purchaseDate: '2026-13-45T00:00:00.000Z' } },
+      'sem data': { creditCardMetadata: { installmentNumber: 1 } },
+      'sem metadados': { creditCardMetadata: null },
+      'texto qualquer': { creditCardMetadata: { purchaseDate: 'ontem' } },
+    };
+
+    it('should_fill_the_purchase_day_in_sao_paulo_from_the_stored_raw', async () => {
+      // Arrange
+      await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      await database.db.execute(sql.raw(`create database ${REVIEW_CHECK_DATABASE}`));
+      const reviewCheck = createDatabase(databaseUrlFor(REVIEW_CHECK_DATABASE));
+      const previousFolder = migrationsFolderBefore(PURCHASE_DATE_MIGRATION);
+      try {
+        await migrate(reviewCheck.db, { migrationsFolder: previousFolder });
+        await reviewCheck.db.execute(sql`
+          with card as (insert into accounts (type, name) values ('credit_card', 'GOLD') returning id)
+          insert into transactions (account_id, source, date, description, description_normalized, amount_cents, status, raw)
+          select card.id, 'open_finance', '2026-12-17', entry.key, entry.key, -100, 'posted', entry.value
+          from card, jsonb_each(${JSON.stringify(RAW_BY_DESCRIPTION)}::jsonb) as entry
+        `);
+        // Act
+        await runMigrations(reviewCheck.db);
+        // Assert
+        const result = await reviewCheck.db.execute<{ description: string; day: string | null }>(
+          sql`select description, purchase_date::text as day from transactions`,
+        );
+        expect(Object.fromEntries(result.rows.map((row) => [row.description, row.day]))).toEqual({
+          'compra à noite': '2026-12-17',
+          'compra à tarde': '2026-12-17',
+          'compra só com o dia': '2026-06-23',
+          'data inválida': null,
+          'sem data': null,
+          'sem metadados': null,
+          'texto qualquer': null,
+        });
       } finally {
         await reviewCheck.pool.end();
         rmSync(previousFolder, { recursive: true, force: true });

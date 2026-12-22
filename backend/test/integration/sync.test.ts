@@ -78,6 +78,50 @@ afterEach(async () => {
   await harness.app.close();
 });
 
+describe('data da compra das parcelas', () => {
+  const PURCHASE_DATE = '2026-09-01T11:45:55.000Z';
+
+  function targetInstallment() {
+    return newestTransaction(fixtureOf(harness.fixtures, 'item-2'), 'POSTED');
+  }
+
+  it('should_keep_one_row_with_the_purchase_date_when_syncing_twice', async () => {
+    // Arrange
+    const target = targetInstallment();
+    target.creditCardMetadata = {
+      installmentNumber: 2,
+      totalInstallments: 3,
+      purchaseDate: PURCHASE_DATE,
+    };
+    // Act
+    await runSync(harness.syncService);
+    await runSync(harness.syncService);
+    // Assert
+    const saved = await harness.database.db
+      .select({ purchaseDate: transactions.purchaseDate })
+      .from(transactions)
+      .where(eq(transactions.pluggyTransactionId, target.id));
+    expect(saved).toEqual([{ purchaseDate: '2026-09-01' }]);
+  });
+
+  it('should_fill_the_purchase_date_when_it_arrives_in_a_later_sync', async () => {
+    // Arrange
+    const target = targetInstallment();
+    target.creditCardMetadata = { installmentNumber: 2, totalInstallments: 3 };
+    await runSync(harness.syncService);
+    target.creditCardMetadata = {
+      installmentNumber: 2,
+      totalInstallments: 3,
+      purchaseDate: PURCHASE_DATE,
+    };
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const saved = await findTransaction(harness.database, target.id);
+    expect(saved?.purchaseDate).toBe('2026-09-01');
+  });
+});
+
 describe('primeira sincronização', () => {
   it('should_save_accounts_snapshots_transactions_and_investments_when_syncing_for_the_first_time', async () => {
     // Arrange

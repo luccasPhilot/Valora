@@ -1,16 +1,22 @@
-import { addMonthsKeepingDay, todayInSaoPaulo } from '../../shared/dates.js';
+import { todayInSaoPaulo } from '../../shared/dates.js';
+import { type InstallmentMonth, sumByBillMonth } from '../installment-purchases/commitment.js';
+import type { InstallmentPurchasesRepository } from '../installment-purchases/installment-purchases.repository.js';
+import {
+  buildSchedules,
+  type PurchaseSchedule,
+} from '../installment-purchases/installment-schedule.js';
 import { applyCardPayments, findBillsPaidByDebit, oldestClosingDate } from './bill-payments.js';
 import { type BillView, fallbackCurrentBill, selectBills } from './bill-selection.js';
+import { type BillStatus, billStatus } from './bill-status.js';
 import type {
   CardBill,
-  CardInstallment,
   CardRecord,
   CreditCardBillsRepository,
 } from './credit-card-bills.repository.js';
-import { type InstallmentMonth, projectFutureInstallments } from './installment-projection.js';
 
-// Um plano de parcelas passa de 24 meses só em casos raros; antes disso a âncora está nesta janela.
-const INSTALLMENT_LOOKBACK_MONTHS = 24;
+export interface CardBillWithStatus extends CardBill {
+  readonly status: BillStatus;
+}
 
 export interface CardBills {
   readonly accountId: string;
@@ -24,6 +30,7 @@ export interface CardBills {
 
 export interface CreditCardBillsServiceDependencies {
   readonly repository: CreditCardBillsRepository;
+  readonly installments: Pick<InstallmentPurchasesRepository, 'findInstallments'>;
   readonly now: () => Date;
 }
 
@@ -43,18 +50,31 @@ export class CreditCardBillsService {
     const today = todayInSaoPaulo(this.deps.now());
     const cards = await this.deps.repository.findVisibleCards();
     const accountIds = cards.map((card) => card.id);
-    const lookbackStart = addMonthsKeepingDay(today, -INSTALLMENT_LOOKBACK_MONTHS);
     const [billsByCard, installments] = await Promise.all([
-      this.findBillsByCard(accountIds),
-      this.deps.repository.findInstallments(accountIds, lookbackStart),
+      this.billsWithStatus(accountIds, today),
+      this.deps.installments.findInstallments(accountIds),
     ]);
-    const installmentsByCard = groupByAccount(installments);
+    const schedulesByCard = groupByAccount(buildSchedules(installments, billsByCard, today));
     return cards.map((card) =>
       this.buildCard(card, {
         bills: billsByCard.get(card.id) ?? [],
-        installments: installmentsByCard.get(card.id) ?? [],
+        schedules: schedulesByCard.get(card.id) ?? [],
         today,
       }),
+    );
+  }
+
+  /** As faturas de cada cartão com a situação efetiva. Traz também as dos outros cartões do banco. */
+  async billsWithStatus(
+    cardIds: readonly string[],
+    today: string,
+  ): Promise<Map<string, CardBillWithStatus[]>> {
+    const billsByCard = await this.findBillsByCard(cardIds);
+    return new Map(
+      [...billsByCard].map(([cardId, bills]) => [
+        cardId,
+        bills.map((bill) => ({ ...bill, status: billStatus(bill, today) })),
+      ]),
     );
   }
 
@@ -89,11 +109,15 @@ export class CreditCardBillsService {
     card: CardRecord,
     context: {
       readonly bills: readonly CardBill[];
-      readonly installments: readonly CardInstallment[];
+      readonly schedules: readonly PurchaseSchedule[];
       readonly today: string;
     },
   ): CardBills {
-    const { bills, installments, today } = context;
+    const { bills, schedules, today } = context;
+    // As recebidas já estão na fatura atual ou nas próximas.
+    const projected = schedules
+      .flatMap(({ installments }) => installments)
+      .filter(({ status }) => status === 'projected');
     const selected = selectBills(bills, today);
     const currentBill =
       selected.current ??
@@ -113,7 +137,7 @@ export class CreditCardBillsService {
       institutionName: card.institutionName,
       currentBill,
       upcomingBills: selected.upcoming,
-      futureInstallments: projectFutureInstallments(installments, today),
+      futureInstallments: sumByBillMonth(projected, today),
     };
   }
 }

@@ -10,6 +10,7 @@ import {
 import type { CategoryRulesService } from '../categories/category-rules.service.js';
 import type { RuleSuggestion } from '../categories/rule-suggestions.js';
 import type { RuleSuggestionsService } from '../categories/rule-suggestions.service.js';
+import type { InstallmentPurchasesService } from '../installment-purchases/installment-purchases.service.js';
 import { typeOfAmount } from './manual-transaction-fields.js';
 import type {
   TransactionSummary,
@@ -39,7 +40,14 @@ export interface TransactionListFilters {
   readonly reviewed?: boolean;
 }
 
+/** A transação com o id da compra parcelada dela (ver `installment-purchases`). */
+export interface TransactionView extends TransactionRecord {
+  /** Nulo quando ela não faz parte de uma compra (à vista, estorno, manual ou cartão oculto). */
+  readonly installmentPurchaseId: string | null;
+}
+
 export interface TransactionListResult extends TransactionPage {
+  readonly items: TransactionView[];
   /** Instante do servidor antes da consulta: o limite de "Marcar tudo como revisado". */
   readonly loadedAt: Date;
 }
@@ -67,6 +75,7 @@ export interface TransactionsServiceDependencies {
   readonly rules: Pick<CategoryRulesService, 'learnFromCorrection'>;
   readonly suggestions: Pick<RuleSuggestionsService, 'suggestionFor'>;
   readonly budgetAlerts: Pick<BudgetAlertRefresher, 'refresh'>;
+  readonly installmentPurchases: Pick<InstallmentPurchasesService, 'purchaseIdsOf'>;
   readonly now: () => Date;
 }
 
@@ -82,7 +91,7 @@ export class TransactionsService {
       page,
       order,
     );
-    return { ...found, loadedAt };
+    return { items: await this.withPurchaseIds(found.items), total: found.total, loadedAt };
   }
 
   /** Mesmos filtros da lista: receita, despesa e quantidade de todo o filtro, não só da página. */
@@ -91,18 +100,19 @@ export class TransactionsService {
   }
 
   /** As mais recentes de qualquer período, tipo e origem (o Início usa as 5 últimas). */
-  async latest(limit: number): Promise<TransactionRecord[]> {
+  async latest(limit: number): Promise<TransactionView[]> {
     const { items } = await this.deps.transactions.findPage({}, { page: 1, limit });
-    return items;
+    return this.withPurchaseIds(items);
   }
 
-  async get(transactionId: string): Promise<TransactionRecord> {
+  async get(transactionId: string): Promise<TransactionView> {
     const transaction = await this.deps.transactions.findById(transactionId);
     if (!transaction) throw new NotFoundError(`Transação ${transactionId} não existe`);
-    return transaction;
+    const purchaseIds = await this.deps.installmentPurchases.purchaseIdsOf([transaction]);
+    return { ...transaction, installmentPurchaseId: purchaseIds.get(transactionId) ?? null };
   }
 
-  async changeCategory(transactionId: string, change: CategoryChange): Promise<TransactionRecord> {
+  async changeCategory(transactionId: string, change: CategoryChange): Promise<TransactionView> {
     await assertCategoryIsSelectable(this.deps.categories, change.categoryId);
     const wasChanged = await this.deps.transactions.setUserCategory(
       transactionId,
@@ -144,6 +154,14 @@ export class TransactionsService {
     for (const type of types) {
       await assertCategoryMatchesType(this.deps.categories, change.categoryId, type);
     }
+  }
+
+  private async withPurchaseIds(records: readonly TransactionRecord[]): Promise<TransactionView[]> {
+    const purchaseIds = await this.deps.installmentPurchases.purchaseIdsOf(records);
+    return records.map((record) => ({
+      ...record,
+      installmentPurchaseId: purchaseIds.get(record.id) ?? null,
+    }));
   }
 
   private toRepositoryFilters(filters: TransactionListFilters): TransactionFilters {
