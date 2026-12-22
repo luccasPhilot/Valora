@@ -7,6 +7,7 @@ Consulta de contas, cartões e totais (saldo total, faturas em aberto, limite di
 `GET /api/v1/accounts` MUST devolver todas as contas dos bancos ativos (não arquivados), inclusive "Dinheiro". Cada conta MUST trazer:
 - `id`, `name`, `type`, `lastDigits`, `balanceCents`, `isHidden`;
 - `creditLimitCents` e `availableLimitCents` nos cartões;
+- `currentBillCents` nos cartões, inclusive nos ocultos: o que falta pagar da fatura atual, a mesma de `credit-card-bills`, ou nulo quando o cartão não tiver fatura atual. Fora dos cartões, MUST ser nulo. No cartão, `balanceCents` é o limite usado, com as parcelas que ainda vão cair;
 - a conexão (`institutionName`, `brandId`, `status`, `statusDetail`, `lastSyncedAt`), ou nulo em "Dinheiro". `brandId` MUST ser o id da marca do banco reconhecida pelo `institutionName` (ver `brand-identity`), ou nulo.
 
 O JSON bruto do Pluggy MUST NOT ser exposto.
@@ -14,6 +15,14 @@ O JSON bruto do Pluggy MUST NOT ser exposto.
 #### Scenario: Conta "Dinheiro"
 - **WHEN** a consulta é feita
 - **THEN** "Dinheiro" vem com `type: "cash"`, `balanceCents: null` e conexão nula
+
+#### Scenario: Cartão com compra parcelada
+- **WHEN** o limite usado do GOLD é `39204` e a fatura atual dele é de `13068`
+- **THEN** o GOLD vem com `balanceCents: 39204` e `currentBillCents: 13068`
+
+#### Scenario: Fatura parcialmente paga
+- **WHEN** a fatura atual é de `50000`, com `20000` pagos
+- **THEN** `currentBillCents` é `30000`
 
 #### Scenario: Banco arquivado
 - **WHEN** o banco "Conta Corrente" está arquivado
@@ -30,7 +39,7 @@ O JSON bruto do Pluggy MUST NOT ser exposto.
 ### Requirement: Saldo total
 A resposta MUST trazer os totais calculados pela API, sempre sobre as contas de bancos ativos:
 - `totalBalanceCents`: soma dos saldos das contas `checking` e `savings` com `isHidden` falso;
-- `openCreditCardBillsCents`: soma das faturas atuais dos cartões não ocultos;
+- `openCreditCardBillsCents`: soma de `currentBillCents` dos cartões não ocultos;
 - `availableCreditCents`: soma dos limites disponíveis dos cartões não ocultos.
 
 Cartões e "Dinheiro" MUST NOT entrar no saldo total.
@@ -38,6 +47,10 @@ Cartões e "Dinheiro" MUST NOT entrar no saldo total.
 #### Scenario: Contas e cartão
 - **WHEN** a conta corrente tem R$ 3.000,00, a poupança R$ 1.850,32 e o cartão uma fatura de R$ 900,00
 - **THEN** `totalBalanceCents` é `485032` e `openCreditCardBillsCents` é `90000`
+
+#### Scenario: Parcelas que ainda vão cair
+- **WHEN** o GOLD tem `39204` de limite usado e `13068` na fatura atual, e o ELITE tem `9091` na fatura atual
+- **THEN** `openCreditCardBillsCents` é `22159`
 
 #### Scenario: Conta oculta
 - **WHEN** a poupança está oculta dos totais
@@ -66,11 +79,15 @@ A tela de Contas MUST mostrar:
 - no card de um banco com marca, uma faixa fina no topo na cor do banco (ver `brand-identity`);
 - no cabeçalho de cada instituição, um resumo do que ela tem: contas (correntes e poupanças), cartões e investimentos, cada um com o seu ícone e a quantidade. Um tipo com quantidade zero MUST NOT aparecer. Cada número MUST ter o nome do tipo para leitores de tela ("2 cartões"), não só o ícone, e um tooltip com o mesmo texto que abre com o mouse, com o foco do teclado e com o toque.
 
-Contas MUST mostrar nome, final do número e saldo. Cartões MUST mostrar a fatura atual e o limite disponível. Saldo negativo MUST aparecer em `destructive`. A conta "Dinheiro" MUST NOT aparecer na tela. Tocar numa conta MUST abrir um painel com a opção "Ocultar dos totais".
+Contas MUST mostrar nome, final do número e saldo. Cartões MUST mostrar a fatura atual (`currentBillCents`), e não o limite usado, e o limite disponível. Saldo negativo MUST aparecer em `destructive`. A conta "Dinheiro" MUST NOT aparecer na tela. Tocar numa conta MUST abrir um painel com a opção "Ocultar dos totais".
 
 #### Scenario: Cheque especial na tela
 - **WHEN** uma conta está com saldo negativo
 - **THEN** o saldo aparece em `destructive`, com `−`
+
+#### Scenario: Cartão com compra parcelada na tela
+- **WHEN** o GOLD tem R$ 392,04 de limite usado e R$ 130,68 na fatura atual
+- **THEN** a linha e o painel do GOLD mostram "Fatura atual" com "R$ 130,68"
 
 #### Scenario: Valores ocultos
 - **WHEN** o ocultar valores está ligado
