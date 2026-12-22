@@ -13,6 +13,10 @@ const areaRoutes: RouteObject[] = [
   { path: 'orcamentos', lazy: () => import('@/features/budgets/budgets-page') },
   { path: 'planejamento', lazy: () => import('@/features/planning/planning-page') },
   { path: 'metas', lazy: () => import('@/features/goals/goals-page') },
+  {
+    path: 'parcelamentos',
+    lazy: () => import('@/features/installment-purchases/installment-purchases-page'),
+  },
   { path: 'contas', lazy: () => import('@/features/accounts/accounts-page') },
   {
     path: 'contas/:accountId/faturas',

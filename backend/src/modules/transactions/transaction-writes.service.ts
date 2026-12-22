@@ -26,7 +26,7 @@ import type {
   TransactionAnnotationsRepository,
 } from './transaction-annotations.repository.js';
 import type { TransactionRecord } from './transactions.repository.js';
-import type { TransactionsService } from './transactions.service.js';
+import type { TransactionsService, TransactionView } from './transactions.service.js';
 import type { TransactionsWriteRepository } from './transactions-write.repository.js';
 
 function readOnlyError(transaction: TransactionRecord, action: string): OpenFinanceReadOnlyError {
@@ -42,7 +42,7 @@ function toNoteValue(note: string | null): NoteValue {
 }
 
 export interface TransactionUpdate {
-  readonly transaction: TransactionRecord;
+  readonly transaction: TransactionView;
   /** Depois de uma troca de categoria: a regra sugerida para a descrição, ou nula. */
   readonly ruleSuggestion: RuleSuggestion | null;
 }
@@ -67,7 +67,7 @@ export interface TransactionWritesDependencies {
 export class TransactionWritesService {
   constructor(private readonly deps: TransactionWritesDependencies) {}
 
-  async create(fields: ManualTransactionFields): Promise<TransactionRecord> {
+  async create(fields: ManualTransactionFields): Promise<TransactionView> {
     await this.assertFieldsAreAllowed(fields, fields.type);
     const transactionId = await this.deps.writes.insertManual({
       accountId: fields.accountId,
@@ -99,7 +99,7 @@ export class TransactionWritesService {
   private async applyUpdate(
     transactionId: string,
     patch: TransactionPatch,
-  ): Promise<TransactionRecord> {
+  ): Promise<TransactionView> {
     const current = await this.deps.reads.get(transactionId);
     const annotations = await this.buildAnnotations(patch);
     if (current.source === 'open_finance') {

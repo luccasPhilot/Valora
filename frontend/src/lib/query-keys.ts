@@ -21,6 +21,7 @@ export const queryKeys = {
   creditCardBills: ['credit-card-bills'],
   dashboard: ['dashboard'],
   goals: ['goals'],
+  installmentPurchases: ['installment-purchases'],
   investments: ['investments'],
   netWorth: ['net-worth'],
   plannedEntries: ['planned-entries'],
@@ -60,7 +61,7 @@ export type DataChange =
   | 'alerts';
 
 // Lançar, editar, excluir ou resolver duplicata muda a lista, os totais, o gasto dos orçamentos (e os
-// alertas deles), o Início, os relatórios, as candidatas e a projeção do Planejamento e as faturas.
+// alertas deles), o Início, os relatórios, as candidatas e a projeção do Planejamento, as faturas e os parcelamentos.
 const AFTER_TRANSACTIONS: readonly QueryKey[] = [
   queryKeys.transactions,
   queryKeys.transactionSummary,
@@ -73,10 +74,12 @@ const AFTER_TRANSACTIONS: readonly QueryKey[] = [
   queryKeys.plannedEntries,
   queryKeys.projection,
   queryKeys.creditCardBills,
+  queryKeys.installmentPurchases,
 ];
 
 // A lista já mostra a categoria nova (atualização otimista); o resto soma por categoria. Trocar a
-// categoria também marca como revisada e pode criar uma sugestão de regra.
+// categoria também marca como revisada e pode criar uma sugestão de regra. O detalhe aberto a partir de
+// uma compra parcelada não vem da lista, então busca de novo, e a compra mostra a categoria.
 const AFTER_CATEGORY_CHANGE: readonly QueryKey[] = [
   queryKeys.budgets,
   queryKeys.dashboard,
@@ -86,6 +89,8 @@ const AFTER_CATEGORY_CHANGE: readonly QueryKey[] = [
   queryKeys.reviewInbox,
   queryKeys.reviewCount,
   queryKeys.ruleSuggestions,
+  queryKeys.transactionDetail,
+  queryKeys.installmentPurchases,
 ];
 
 // Nota e etiqueta não mudam valor nem categoria: só a lista, o filtro por etiqueta (lista, resumo e
@@ -116,19 +121,21 @@ const INVALIDATIONS: Readonly<Record<DataChange, readonly QueryKey[]>> = {
     queryKeys.budgets,
     queryKeys.dashboard,
     queryKeys.reports,
+    queryKeys.installmentPurchases,
   ],
   budgets: [queryKeys.budgets, queryKeys.dashboard, queryKeys.alerts],
   goals: [queryKeys.goals, queryKeys.dashboard],
   'planned-entries': [queryKeys.plannedEntries, queryKeys.projection, queryKeys.dashboard],
   // A posição manual entra no patrimônio, no Início e nas metas vinculadas.
   investments: [queryKeys.investments, queryKeys.netWorth, queryKeys.dashboard, queryKeys.goals],
-  // Ocultar uma conta tira ela das contas paradas da Saúde dos dados.
+  // Ocultar uma conta tira ela das contas paradas da Saúde dos dados; um cartão, dos parcelamentos.
   accounts: [
     queryKeys.accounts,
     queryKeys.dashboard,
     queryKeys.netWorth,
     queryKeys.projection,
     queryKeys.dataHealth,
+    queryKeys.installmentPurchases,
   ],
   alerts: [queryKeys.alerts],
 };

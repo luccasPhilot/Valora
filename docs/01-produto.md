@@ -58,7 +58,7 @@ Quando um banco sai do Meu Pluggy (ou o id dele sai do `PLUGGY_ITEM_IDS`), ele n
 | **Transações** | Lista agrupada por dia; filtros por período, categoria, tipo, origem e conta; pesquisa; resumo do filtro (quantas transações, quanto entrou e quanto saiu); detalhe; trocar a categoria | v1 |
 | | Lançamento manual de receitas e despesas, aviso de possível duplicata | v1 |
 | **Contas** | Contas e cartões, saldo de cada um e o total, status de cada conexão | v1 |
-| | Faturas do cartão: fatura atual com vencimento e situação (aberta, vencida, paga), próximas faturas e parcelas futuras por mês | v2 |
+| | Faturas do cartão: fatura atual com vencimento e situação (aberta, vencida, paga), próximas faturas e parcelas futuras por mês de fatura | v2 |
 | **Categorias e regras** | Categorias próprias, regras automáticas, regras que nascem quando você corrige uma categoria | v1 |
 | **Categorias** | O gasto de um mês em todas as categorias, com comparação, tendência, orçamento e cobranças recorrentes ([regras](#análise-de-categorias)). É a análise do dia a dia, no menu principal; a configuração fica em "Categorias e regras", no rodapé | v3 |
 | **Orçamentos** | Limite por categoria no mês, quanto já foi gasto, aviso perto do limite e quando estoura | v1 |
@@ -66,6 +66,7 @@ Quando um banco sai do Meu Pluggy (ou o id dele sai do `PLUGGY_ITEM_IDS`), ele n
 | | Projeção do saldo no fim do mês: o saldo de hoje mais o que está previsto e menos as faturas que vencem, dia a dia, com o ponto mais baixo e o aviso de saldo negativo. Fica no topo da tela de Planejamento ([regras](#projeção-do-fim-do-mês)) | v2 |
 | **Metas** | Objetivo, valor desejado, valor acumulado (informado à mão), progresso, prazo estimado | v2 |
 | | Meta vinculada a um investimento ou conta, que se atualiza sozinha | v3 |
+| **Parcelamentos** | Todas as compras parceladas: o que falta pagar, o comprometido por mês de fatura, o limite ocupado em cada cartão e o detalhe de cada compra, parcela por parcela ([regras](#parcelamentos)) | v2 |
 | **Alertas** | Cobrança duplicada, assinatura nova, orçamento perto do limite ou estourado, conexão com banco caída | v2 |
 | **Investimentos** | Posição de cada investimento e o total | v3 |
 | | Investimentos manuais: INCO, Binance e corretoras fora do Open Finance, com valor informado à mão ([regras](#posições-manuais)) | v3 |
@@ -135,6 +136,18 @@ Quando há **2 ou mais** transações do Open Finance com a mesma descrição, t
 - Aceitar cria a regra "igual a" pelo caminho de sempre, que também recategoriza o histórico.
 - "Agora não" e "Dispensar" guardam o par descrição e categoria: ele não volta a ser sugerido, nem depois de uma terceira correção.
 - Lançamentos manuais não contam. Regra fixa, sem IA; só "igual a" (como "Aplicar sempre").
+
+## Parcelamentos
+
+Responde "quanto ainda devo em parcelas, e até quando?", juntando as parcelas de cada compra. A tela mostra o que falta pagar, quanto já está comprometido em cada fatura, quanto do limite de cada cartão as parcelas ocupam e cada compra com o progresso dela. O filtro "Cartão" vale para a tela inteira.
+
+- **Uma compra** são as parcelas do mesmo cartão com a mesma data de compra, a mesma descrição e o mesmo número de parcelas. O valor fica de fora, porque as parcelas variam em centavos. Duas compras iguais no mesmo dia contam como uma, porque o banco não manda um número da compra.
+- **Cada parcela é da fatura do ciclo em que caiu:** a do primeiro fechamento no dia dela ou depois. Uma compra feita depois do fechamento entra na fatura do mês seguinte.
+- **Estimada:** quando a fatura ainda não chegou do banco, o mês vem do dia de fechamento e de vencimento da última fatura, e a tela diz "estimada". Quando a fatura chega, o mês se corrige sozinho.
+- **Paga** quer dizer que a fatura da parcela foi paga, pela mesma regra da [projeção](#projeção-do-fim-do-mês). Fatura vencida e não paga não conta. Sem fatura guardada, a parcela conta como paga depois do vencimento estimado.
+- **Antes do histórico:** as parcelas mais antigas que os dados do Valora contam como pagas, com o valor da primeira que chegou, e aparecem sem mês.
+- **Em andamento** é a compra com alguma parcela não paga; **quitada**, a que tem todas pagas.
+- Ficam de fora estornos, compras à vista, lançamentos manuais, cartões ocultos e bancos removidos. Uma compra cancelada continua com as parcelas previstas: o Valora ainda não trata esse caso.
 
 ## Projeção do fim do mês
 

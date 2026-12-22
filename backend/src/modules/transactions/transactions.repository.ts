@@ -21,7 +21,8 @@ export type { TransactionFilters, TransactionSource } from './transaction-filter
 
 const transactionStatusSchema = z.enum(['pending', 'posted']);
 const categorySourceSchema = z.enum(['user', 'rule', 'pluggy', 'none']);
-const categoryKindSchema = z.enum(['expense', 'income', 'transfer']);
+export const categoryKindSchema = z.enum(['expense', 'income', 'transfer']);
+export type CategoryKind = z.infer<typeof categoryKindSchema>;
 const accountTypeSchema = z.enum(['checking', 'savings', 'credit_card', 'cash']);
 const transactionTagsSchema = z.array(z.object({ id: z.uuid(), name: z.string() }));
 
@@ -121,7 +122,12 @@ function selectTransactions(db: DbExecutor) {
 type TransactionRow = Awaited<ReturnType<typeof selectTransactions>>[number];
 
 // Transferência (pagamento de fatura, aplicação) não ganha logo de estabelecimento: o selo já mostra o banco.
-function merchantBrandIdOf(row: TransactionRow): string | null {
+export function merchantBrandIdOf(
+  row: Pick<
+    TransactionRow,
+    'categoryKind' | 'description' | 'merchantName' | 'merchantBusinessName'
+  >,
+): string | null {
   if (row.categoryKind === 'transfer') return null;
   const evidence = {
     description: row.description,

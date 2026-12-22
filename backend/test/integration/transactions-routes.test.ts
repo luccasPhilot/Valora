@@ -270,6 +270,7 @@ describe('GET /api/v1/transactions', () => {
       merchantBrandId: null,
       installmentNumber: 3,
       installmentTotal: 10,
+      installmentPurchaseId: null,
       possibleDuplicateOfId: null,
       note: null,
       tags: [],

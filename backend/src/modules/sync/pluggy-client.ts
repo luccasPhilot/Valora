@@ -35,6 +35,7 @@ import type {
 const MEU_PLUGGY_CONNECTOR_ID = 200;
 const MAX_INVESTMENT_PAGES = 100;
 const MAX_BILL_PAGES = 20;
+const MS_PER_DAY = 86_400_000;
 
 export class PluggyResponseError extends Error {
   // Só os caminhos dos campos: a resposta tem valores e descrições.
@@ -82,6 +83,14 @@ function toSyncedAccount(account: PluggyAccount, raw: unknown): SyncedAccount {
   };
 }
 
+// A mesma compra vem ora só com o dia (meia-noite UTC), ora com a hora, até em parcelas diferentes
+// dela. Só com o dia, vale o dia escrito: em São Paulo ele viraria o anterior e separaria as parcelas.
+function toPurchaseDate(purchasedAt: Date | null | undefined): string | null {
+  if (!purchasedAt) return null;
+  const isDayOnly = purchasedAt.getTime() % MS_PER_DAY === 0;
+  return isDayOnly ? toCalendarDate(purchasedAt) : toSaoPauloDate(purchasedAt);
+}
+
 function toSyncedTransaction(transaction: PluggyTransaction, raw: unknown): SyncedTransaction {
   const amountInReais = transaction.amountInAccountCurrency ?? transaction.amount;
   return {
@@ -94,6 +103,7 @@ function toSyncedTransaction(transaction: PluggyTransaction, raw: unknown): Sync
     pluggyCategory: transaction.category ?? null,
     installmentNumber: transaction.creditCardMetadata?.installmentNumber ?? null,
     installmentTotal: transaction.creditCardMetadata?.totalInstallments ?? null,
+    purchaseDate: toPurchaseDate(transaction.creditCardMetadata?.purchaseDate),
     raw,
   };
 }

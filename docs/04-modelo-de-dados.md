@@ -99,6 +99,7 @@ O que sai quando `archived_at` está preenchido: as contas (e o saldo, as fatura
 | `category_source` | text | `user`, `rule`, `pluggy`, `none` |
 | `installment_number` | integer | parcela atual (cartão); pode ser nulo |
 | `installment_total` | integer | total de parcelas; pode ser nulo |
+| `purchase_date` | date | dia da compra parcelada (`creditCardMetadata.purchaseDate`), igual em todas as parcelas dela; em São Paulo ou, quando o banco manda a meia-noite UTC exata, o dia escrito. Nulo fora do cartão, em transação manual e quando o banco não informa |
 | `possible_duplicate_of_id` | uuid | → `transactions` (a manual parecida); preenchido só em transação do Open Finance; nulo depois que você resolve |
 | `raw` | jsonb | nulo em transação manual |
 | `note` | text | nota livre do usuário, qualquer origem; `CHECK` de até 500 caracteres; nulo sem nota (texto vazio é gravado como nulo). A sincronização nunca a altera |

@@ -51,6 +51,8 @@ export const pluggyTransactionSchema = z.object({
     .object({
       installmentNumber: z.number().int().nullish(),
       totalInstallments: z.number().int().nullish(),
+      // Só um complemento da parcela: data inválida vira nula em vez de recusar a transação.
+      purchaseDate: z.coerce.date().nullish().catch(null),
     })
     .nullish(),
 });

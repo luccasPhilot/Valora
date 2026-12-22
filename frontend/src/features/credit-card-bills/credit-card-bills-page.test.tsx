@@ -191,13 +191,13 @@ describe('CreditCardBillsPage upcoming bills and installments', () => {
     expect(installments).toHaveTextContent('Nenhuma compra parcelada em andamento neste cartão.');
   });
 
-  it('should_list_each_month_with_its_total_when_the_card_has_future_installments', async () => {
+  it('should_list_each_bill_with_its_total_and_mark_the_estimated_when_the_card_has_future_installments', async () => {
     // Arrange
     stubBills([
       card({
         futureInstallments: [
-          { month: '2026-12-01', totalCents: 10000 },
-          { month: '2027-01-01', totalCents: 5000 },
+          { month: '2026-12-01', totalCents: 10000, isEstimated: false },
+          { month: '2027-01-01', totalCents: 5000, isEstimated: true },
         ],
       }),
     ]);
@@ -205,7 +205,23 @@ describe('CreditCardBillsPage upcoming bills and installments', () => {
     renderPage();
     // Assert
     const installments = await screen.findByRole('region', { name: 'Parcelas futuras' });
-    expect(within(installments).getAllByRole('listitem')).toHaveLength(2);
+    expect(
+      within(installments)
+        .getAllByRole('listitem')
+        .map((month) => month.textContent),
+    ).toEqual(['Fatura de dez. 2026R$ 100,00', 'Fatura de jan. 2027 estimadaR$ 50,00']);
+  });
+
+  it('should_link_to_the_installments_of_this_card_when_the_bills_load', async () => {
+    // Arrange
+    stubBills([card()]);
+    // Act
+    renderPage();
+    // Assert
+    expect(await screen.findByRole('link', { name: 'Ver parcelamentos' })).toHaveAttribute(
+      'href',
+      `/parcelamentos?cartao=${CARD_ID}`,
+    );
   });
 
   it('should_hide_the_amounts_when_the_hide_values_button_is_on', async () => {

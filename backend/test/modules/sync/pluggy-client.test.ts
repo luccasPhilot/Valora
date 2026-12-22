@@ -178,6 +178,36 @@ describe('PluggyClient.listTransactions', () => {
   });
 });
 
+describe('PluggyClient.listTransactions purchase date', () => {
+  // A primeira transação do cartão na fixture gravada, com os metadados trocados.
+  async function purchaseDateWhen(creditCardMetadata: unknown) {
+    const fixtures = loadPluggyFixtures();
+    const target = firstTransactionOf(fixtureAt(fixtures, 1));
+    target.creditCardMetadata = creditCardMetadata;
+    const transactions = await buildClient(fixtures).listTransactions(target.accountId, WHOLE_YEAR);
+    return transactions.find((tx) => tx.pluggyTransactionId === target.id)?.purchaseDate;
+  }
+
+  it.each([
+    ['in_the_morning', { purchaseDate: '2026-09-01T11:45:55.000Z' }, '2026-09-01'],
+    ['at_night_in_sao_paulo', { purchaseDate: '2026-12-18T01:30:00.000Z' }, '2026-12-17'],
+    ['only_a_day', { purchaseDate: '2026-06-23T00:00:00.000Z' }, '2026-06-23'],
+    ['given_as_a_date', { purchaseDate: new Date('2026-09-01T11:45:55.000Z') }, '2026-09-01'],
+    ['missing', { installmentNumber: 1, totalInstallments: 3 }, null],
+    ['null', { purchaseDate: null }, null],
+    ['not_a_date', { purchaseDate: 'ontem' }, null],
+    ['without_card_metadata', null, null],
+  ])(
+    'should_read_the_purchase_day_when_the_date_is_%s',
+    async (_case, creditCardMetadata, expected) => {
+      // Arrange & Act
+      const purchaseDate = await purchaseDateWhen(creditCardMetadata);
+      // Assert
+      expect(purchaseDate).toBe(expected);
+    },
+  );
+});
+
 describe('PluggyClient.listInvestments', () => {
   it('should_return_every_investment_of_the_item_when_pluggy_has_them', async () => {
     // Arrange

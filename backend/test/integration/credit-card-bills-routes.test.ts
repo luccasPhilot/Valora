@@ -393,28 +393,6 @@ describe('GET /api/v1/credit-card-bills', () => {
     expect(card.currentBill).toMatchObject({ totalCents: 0, dueDate: null, status: 'paid' });
   });
 
-  it('should_project_future_installments_per_month_when_the_card_has_an_installment_purchase', async () => {
-    // Arrange
-    const accountId = await insertCard();
-    await database.db.insert(transactions).values(
-      transactionValues(accountId, {
-        date: '2026-11-03',
-        description: 'Loja X',
-        descriptionNormalized: 'LOJA X',
-        amountCents: -10000,
-        installmentNumber: 1,
-        installmentTotal: 3,
-      }),
-    );
-    // Act
-    const [card] = (await getBills()).items;
-    // Assert
-    expect(card.futureInstallments).toEqual([
-      { month: '2026-12-01', totalCents: 10000 },
-      { month: '2027-01-01', totalCents: 10000 },
-    ]);
-  });
-
   it('should_not_expose_the_raw_payload_when_listing_bills', async () => {
     // Arrange
     const accountId = await insertCard({ raw: { creditData: { balanceDueDate: null } } });
@@ -423,5 +401,86 @@ describe('GET /api/v1/credit-card-bills', () => {
     const body = await getBills();
     // Assert
     expect(JSON.stringify(body)).not.toContain('raw');
+  });
+});
+
+describe('GET /api/v1/credit-card-bills future installments', () => {
+  // O cartão fecha no dia 11 e vence no dia 18; a última fatura gravada é a de outubro.
+  async function insertCardClosingOnThe11th() {
+    const accountId = await insertCard();
+    await insertBill(accountId, '2026-10-18', { closingDate: '2026-10-11', paidCents: 100000 });
+    return accountId;
+  }
+
+  async function futureInstallmentsAfter(
+    ...installments: readonly Partial<typeof transactions.$inferInsert>[]
+  ) {
+    const accountId = await insertCardClosingOnThe11th();
+    await database.db.insert(transactions).values(
+      installments.map((overrides) =>
+        transactionValues(accountId, {
+          date: '2026-11-15',
+          purchaseDate: '2026-11-15',
+          description: 'Loja X',
+          descriptionNormalized: 'LOJA X',
+          amountCents: -10000,
+          installmentNumber: 1,
+          installmentTotal: 3,
+          ...overrides,
+        }),
+      ),
+    );
+    const [card] = (await getBills()).items;
+    return card.futureInstallments;
+  }
+
+  it('should_use_the_month_of_the_bill_when_the_purchase_is_after_the_closing', async () => {
+    // Arrange & Act
+    const futureInstallments = await futureInstallmentsAfter({});
+    // Assert
+    expect(futureInstallments).toEqual([
+      { month: '2027-01-01', totalCents: 10000, isEstimated: true },
+      { month: '2027-02-01', totalCents: 10000, isEstimated: true },
+    ]);
+  });
+
+  it('should_project_the_last_amount_when_the_cents_differ_in_one_purchase', async () => {
+    // Arrange
+    const purchase = { purchaseDate: '2026-09-15' };
+    // Act
+    const futureInstallments = await futureInstallmentsAfter(
+      { ...purchase, date: '2026-09-15', amountCents: -6000 },
+      { ...purchase, date: '2026-10-15', amountCents: -5998, installmentNumber: 2 },
+    );
+    // Assert
+    expect(futureInstallments).toEqual([
+      { month: '2026-12-01', totalCents: 5998, isEstimated: true },
+    ]);
+  });
+
+  it('should_project_both_purchases_when_equal_ones_were_made_on_different_days', async () => {
+    // Arrange & Act
+    const futureInstallments = await futureInstallmentsAfter(
+      { date: '2026-11-02', purchaseDate: '2026-11-02', amountCents: -5000 },
+      { date: '2026-11-05', purchaseDate: '2026-11-05', amountCents: -5000 },
+    );
+    // Assert
+    expect(futureInstallments[0]).toEqual({
+      month: '2026-12-01',
+      totalCents: 10000,
+      isEstimated: true,
+    });
+  });
+
+  it.each([
+    ['the_last_installment', { installmentNumber: 3 }],
+    ['paid_upfront', { installmentNumber: null, installmentTotal: null }],
+    ['a_single_installment', { installmentTotal: 1 }],
+    ['a_refund', { amountCents: 10000 }],
+  ])('should_project_nothing_when_the_transaction_is_%s', async (_case, overrides) => {
+    // Arrange & Act
+    const futureInstallments = await futureInstallmentsAfter(overrides);
+    // Assert
+    expect(futureInstallments).toEqual([]);
   });
 });

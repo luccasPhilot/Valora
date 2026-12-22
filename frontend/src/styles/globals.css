@@ -6,8 +6,15 @@
 @import '@fontsource/montserrat-alternates/700.css';
 
 @custom-variant dark (&:is(.dark *));
-/* Altura que não comporta o menu inteiro (cerca de 760 px): notebooks e celular deitado. */
-@custom-variant short (@media (max-height: 780px));
+/* Altura que não comporta o menu inteiro: notebooks e celular deitado. Ele precisa de 832 px na base
+   de 16 px (gaveta e toque) e de cerca de 730 px na de 14 px (computador com mouse). */
+@custom-variant short {
+  @media (max-height: 780px),
+    (max-height: 835px) and (max-width: 1023px),
+    (max-height: 835px) and (pointer: coarse) {
+    @slot;
+  }
+}
 
 :root {
   color-scheme: light;

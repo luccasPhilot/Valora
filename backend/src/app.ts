@@ -41,6 +41,9 @@ import { GoalsService } from './modules/goals/goals.service.js';
 import { HealthRepository } from './modules/health/health.repository.js';
 import { HEALTH_ROUTE, healthRoutes } from './modules/health/health.routes.js';
 import { HealthService } from './modules/health/health.service.js';
+import { InstallmentPurchasesRepository } from './modules/installment-purchases/installment-purchases.repository.js';
+import { installmentPurchasesRoutes } from './modules/installment-purchases/installment-purchases.routes.js';
+import { InstallmentPurchasesService } from './modules/installment-purchases/installment-purchases.service.js';
 import { InvestmentsRepository } from './modules/investments/investments.repository.js';
 import { investmentsRoutes } from './modules/investments/investments.routes.js';
 import { InvestmentsService } from './modules/investments/investments.service.js';
@@ -176,11 +179,19 @@ function registerModules(
   });
   const accountsService = new AccountsService(new AccountsRepository(database.db));
   app.register(accountsRoutes(accountsService), { prefix: API_PREFIX });
+  const installmentPurchasesRepository = new InstallmentPurchasesRepository(database.db);
   const creditCardBillsService = new CreditCardBillsService({
     repository: new CreditCardBillsRepository(database.db),
+    installments: installmentPurchasesRepository,
     now,
   });
   app.register(creditCardBillsRoutes(creditCardBillsService), { prefix: API_PREFIX });
+  const installmentPurchasesService = new InstallmentPurchasesService({
+    repository: installmentPurchasesRepository,
+    bills: creditCardBillsService,
+    now,
+  });
+  app.register(installmentPurchasesRoutes(installmentPurchasesService), { prefix: API_PREFIX });
   app.register(investmentsRoutes(investmentsService), { prefix: API_PREFIX });
   const netWorthRepository = new NetWorthRepository(database.db);
   const netWorthService = new NetWorthService({
@@ -217,6 +228,7 @@ function registerModules(
     categoryRulesService: categories.categoryRulesService,
     ruleSuggestionsService: categories.ruleSuggestionsService,
     budgetAlerts: alerts.budgetAlertRefresher,
+    installmentPurchases: installmentPurchasesService,
     now,
   });
   app.register(transactionsRoutes(transactions), { prefix: API_PREFIX });

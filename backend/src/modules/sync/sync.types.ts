@@ -24,6 +24,8 @@ export interface SyncedTransaction {
   readonly pluggyCategory: string | null;
   readonly installmentNumber: number | null;
   readonly installmentTotal: number | null;
+  /** Dia da compra em São Paulo; nulo quando o Pluggy não manda. */
+  readonly purchaseDate: string | null;
   readonly raw: unknown;
 }
 

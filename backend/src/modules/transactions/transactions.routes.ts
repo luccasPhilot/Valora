@@ -9,7 +9,7 @@ import {
 import { UNCATEGORIZED_FILTER } from './transaction-filter-conditions.js';
 import { TRANSACTION_TYPES } from './transaction-type-filter.js';
 import type { TransactionsModule } from './transactions.module.js';
-import type { TransactionRecord } from './transactions.repository.js';
+import type { TransactionView } from './transactions.service.js';
 
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = 100;
@@ -148,6 +148,7 @@ export const transactionResponseSchema = z.object({
   merchantBrandId: z.string().nullable(),
   installmentNumber: z.int().nullable(),
   installmentTotal: z.int().nullable(),
+  installmentPurchaseId: z.uuid().nullable(),
   possibleDuplicateOfId: z.uuid().nullable(),
   note: z.string().nullable(),
   tags: z.array(z.object({ id: z.uuid(), name: z.string() })),
@@ -165,7 +166,7 @@ const transactionUpdateResponseSchema = transactionResponseSchema.extend({
 
 // Lista os campos um a um: o JSON bruto do Pluggy nunca sai da API.
 export function toTransactionResponse(
-  transaction: TransactionRecord,
+  transaction: TransactionView,
 ): z.infer<typeof transactionResponseSchema> {
   return {
     id: transaction.id,
@@ -186,6 +187,7 @@ export function toTransactionResponse(
     merchantBrandId: transaction.merchantBrandId,
     installmentNumber: transaction.installmentNumber,
     installmentTotal: transaction.installmentTotal,
+    installmentPurchaseId: transaction.installmentPurchaseId,
     possibleDuplicateOfId: transaction.possibleDuplicateOfId,
     note: transaction.note,
     tags: transaction.tags.map(({ id, name }) => ({ id, name })),

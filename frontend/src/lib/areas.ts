@@ -6,6 +6,7 @@ import {
   Flag,
   Home,
   Landmark,
+  Layers,
   type LucideIcon,
   Settings,
   Tags,
@@ -47,6 +48,7 @@ export const APP_AREAS: readonly AppArea[] = [
     phase: 2,
   },
   { path: '/metas', title: 'Metas', icon: Flag, group: 'planning', phase: 2 },
+  { path: '/parcelamentos', title: 'Parcelamentos', icon: Layers, group: 'planning', phase: 2 },
   { path: '/investimentos', title: 'Investimentos', icon: TrendingUp, group: 'wealth', phase: 3 },
   { path: '/relatorios', title: 'Relatórios', icon: ChartColumn, group: 'wealth', phase: 3 },
   {

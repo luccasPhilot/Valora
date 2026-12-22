@@ -4,6 +4,7 @@ import type { BudgetAlertRefresher } from '../alerts/budget-alert-refresher.js';
 import { CategoriesRepository } from '../categories/categories.repository.js';
 import type { CategoryRulesService } from '../categories/category-rules.service.js';
 import type { RuleSuggestionsService } from '../categories/rule-suggestions.service.js';
+import type { InstallmentPurchasesService } from '../installment-purchases/installment-purchases.service.js';
 import { TagsRepository } from '../tags/tags.repository.js';
 import { DuplicatesService } from './duplicates.service.js';
 import { PossibleDuplicatesRepository } from './possible-duplicates.repository.js';
@@ -21,6 +22,7 @@ export interface TransactionsModuleDependencies {
   readonly categoryRulesService: CategoryRulesService;
   readonly ruleSuggestionsService: Pick<RuleSuggestionsService, 'suggestionFor'>;
   readonly budgetAlerts: Pick<BudgetAlertRefresher, 'refresh'>;
+  readonly installmentPurchases: Pick<InstallmentPurchasesService, 'purchaseIdsOf'>;
   readonly now: () => Date;
 }
 
@@ -41,6 +43,7 @@ export function createTransactionsModule(deps: TransactionsModuleDependencies): 
     rules: deps.categoryRulesService,
     suggestions: deps.ruleSuggestionsService,
     budgetAlerts: deps.budgetAlerts,
+    installmentPurchases: deps.installmentPurchases,
     now: deps.now,
   });
   return {

@@ -137,6 +137,8 @@ export const transactions = pgTable(
     categorySource: text('category_source').notNull().default('none'),
     installmentNumber: integer('installment_number'),
     installmentTotal: integer('installment_total'),
+    // Dia da compra (São Paulo) nas parcelas de cartão; igual em todas as parcelas da mesma compra.
+    purchaseDate: day('purchase_date'),
     possibleDuplicateOfId: uuid('possible_duplicate_of_id').references(
       (): AnyPgColumn => transactions.id,
       { onDelete: 'set null' },

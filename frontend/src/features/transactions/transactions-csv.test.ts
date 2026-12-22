@@ -46,6 +46,7 @@ function transaction(overrides: Partial<Transaction>): Transaction {
     merchantBrandId: null,
     installmentNumber: null,
     installmentTotal: null,
+    installmentPurchaseId: null,
     possibleDuplicateOfId: null,
     note: null,
     tags: [],

@@ -28,6 +28,7 @@ const TRANSACTION = {
   merchantBrandId: null,
   installmentNumber: null,
   installmentTotal: null,
+  installmentPurchaseId: null,
   possibleDuplicateOfId: null,
   note: null,
   tags: [],

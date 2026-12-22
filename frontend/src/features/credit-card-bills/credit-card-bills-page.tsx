@@ -48,7 +48,7 @@ function CardNotFound() {
   );
 }
 
-/** Faturas de um cartão: a atual, as próximas e as parcelas futuras por mês. */
+/** Faturas de um cartão: a atual, as próximas e as parcelas futuras pelo mês da fatura. */
 export function Component() {
   const { accountId } = useParams();
   const billsQuery = useCreditCardBills();
@@ -65,7 +65,7 @@ export function Component() {
       <CurrentBillCard card={card} />
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <UpcomingBills bills={card.upcomingBills} />
-        <FutureInstallments months={card.futureInstallments} />
+        <FutureInstallments accountId={card.accountId} months={card.futureInstallments} />
       </div>
     </div>
   );
