@@ -25,7 +25,7 @@ Nenhuma.
 
 - `credit-card-bills`: o valor pago passa a considerar os estornos que completam o pagamento da fatura.
 
-`installment-purchases` e `end-of-month-projection` usam a situação da fatura e se corrigem sozinhas, sem mudar os requisitos delas.
+`installment-purchases` e `month-projection` usam a situação da fatura e se corrigem sozinhas, sem mudar os requisitos delas.
 
 ## Impact
 

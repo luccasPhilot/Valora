@@ -145,7 +145,7 @@ A tela `/contas/:accountId/faturas` MUST mostrar a fatura atual (valor, vencimen
 - **THEN** o cartão volta à resposta com as faturas que já estavam gravadas
 
 ### Requirement: Valor pago a partir do extrato do cartão
-O valor pago de uma fatura, usado na situação e na resposta de `GET /api/v1/credit-card-bills`, MUST ser o maior entre o informado pelo Pluggy (`credit_card_bills.paid_cents`), a soma dos pagamentos do extrato do próprio cartão no ciclo da fatura e o débito reconhecido na conta do mesmo banco. Pagamento do extrato é uma transação do cartão com valor positivo na categoria padrão "Pagamento de fatura" ou "Transferência entre contas", pendente ou lançada, vinda do Open Finance ou manual. O ciclo MUST começar no dia seguinte ao fechamento da fatura e terminar, inclusive, no próximo fechamento posterior entre as faturas do mesmo cartão; sem fechamento posterior, o ciclo não tem fim. Fatura sem data de fechamento MUST usar só o valor informado pelo Pluggy. O cálculo MUST ser feito na leitura, sem alterar `paid_cents`.
+O valor pago de uma fatura, usado na situação e na resposta de `GET /api/v1/credit-card-bills`, MUST ser o maior entre o informado pelo Pluggy (`credit_card_bills.paid_cents`), a soma dos pagamentos do extrato do próprio cartão no ciclo da fatura e o débito reconhecido na conta do mesmo banco. O estorno MUST NOT ser somado ao valor pago, exceto quando quita a fatura (veja "Fatura quitada com estorno"). Pagamento do extrato é uma transação do cartão com valor positivo na categoria padrão "Pagamento de fatura" ou "Transferência entre contas", pendente ou lançada, vinda do Open Finance ou manual. O ciclo MUST começar no dia seguinte ao fechamento da fatura e terminar, inclusive, no próximo fechamento posterior entre as faturas do mesmo cartão; sem fechamento posterior, o ciclo não tem fim. Fatura sem data de fechamento MUST usar só o valor informado pelo Pluggy. O cálculo MUST ser feito na leitura, sem alterar `paid_cents`.
 
 #### Scenario: Conector que não informa o pagamento
 - **WHEN** a fatura de `100000` fechou em 03/10/2026, vence em 10/10/2026, `paid_cents` é `0` e o extrato do cartão tem um pagamento pendente de `100000` em 10/10/2026
@@ -176,7 +176,7 @@ O valor pago de uma fatura, usado na situação e na resposta de `GET /api/v1/cr
 - **THEN** a fatura tem `paidCents` `0`
 
 #### Scenario: Entrada que não é pagamento
-- **WHEN** o ciclo tem um estorno no cartão em outra categoria e um pagamento no extrato de outro cartão
+- **WHEN** a fatura não tem pagamento, e o ciclo tem um estorno no cartão em outra categoria e um pagamento no extrato de outro cartão
 - **THEN** nenhum deles conta para a fatura
 
 #### Scenario: Pagamento lançado à mão
@@ -232,4 +232,47 @@ Uma saída na categoria padrão "Pagamento de fatura", em conta da mesma conexã
 #### Scenario: Cartão oculto com o mesmo total
 - **WHEN** um cartão visível e um oculto do mesmo banco têm faturas de `100000` no mesmo ciclo e há uma única saída de `100000`
 - **THEN** a fatura do cartão visível continua sem esse pagamento
+
+### Requirement: Fatura quitada com estorno
+Uma fatura com valor pago menor que o total MUST contar como paga, com `paidCents` igual ao total, quando o valor pago mais os estornos do ciclo somar exatamente o total. Estorno é uma transação do próprio cartão com valor positivo numa categoria de despesa, pendente ou lançada, vinda do Open Finance ou manual. Só MUST contar o estorno com data do dia seguinte ao fechamento até o último pagamento do extrato do cartão no ciclo, inclusive. Sem pagamento no extrato do cartão no ciclo, ou com soma diferente do total, o estorno MUST NOT mudar o valor pago nem a situação. O cálculo MUST ser feito na leitura, sem alterar `paid_cents`.
+
+#### Scenario: Estorno completa o pagamento
+- **WHEN** a fatura de `150893` fechou em 11/08/2026, o cartão tem um estorno de `5548` em 13/08/2026 e um pagamento de `145345` em 18/08/2026
+- **THEN** a fatura tem `paidCents` `150893` e situação `paid`
+
+#### Scenario: Dois estornos completam o pagamento
+- **WHEN** a fatura é de `100000` e o ciclo tem estornos de `3000` e `2000` e, depois deles, um pagamento de `95000`
+- **THEN** a situação é `paid`
+
+#### Scenario: Diferença que não fecha
+- **WHEN** a fatura de `100000` venceu ontem e o ciclo tem um estorno de `3000` e, depois dele, um pagamento de `95000`
+- **THEN** a fatura tem `paidCents` `95000` e situação `overdue`
+
+#### Scenario: Estorno maior que a diferença
+- **WHEN** a fatura de `100000` venceu ontem e o ciclo tem um estorno de `8000` e, depois dele, um pagamento de `95000`
+- **THEN** a fatura tem `paidCents` `95000` e situação `overdue`
+
+#### Scenario: Total pago inteiro apesar do estorno
+- **WHEN** a fatura é de `100000` e o ciclo tem um estorno de `5000` e um pagamento de `100000`
+- **THEN** a fatura tem `paidCents` `100000`, sem somar o estorno
+
+#### Scenario: Estorno sem pagamento
+- **WHEN** a fatura é de `5000`, ainda não venceu, e o ciclo tem só um estorno de `5000`
+- **THEN** a fatura tem `paidCents` `0` e situação `open`
+
+#### Scenario: Estorno até o dia do fechamento
+- **WHEN** a fatura de `100000` fechou em 11/08/2026, há um estorno de `5000` em 11/08/2026 e um pagamento de `95000` em 18/08/2026
+- **THEN** o estorno não conta, e a fatura tem `paidCents` `95000`
+
+#### Scenario: Outro estorno depois do pagamento
+- **WHEN** uma fatura foi quitada por um estorno e um pagamento, e chega outro estorno no mesmo ciclo, com data posterior ao pagamento
+- **THEN** a fatura continua `paid`
+
+#### Scenario: Entrada fora das categorias de despesa
+- **WHEN** a entrada que fecharia a diferença está sem categoria ou numa categoria de receita
+- **THEN** ela não conta para a fatura
+
+#### Scenario: Compra parcelada quitada
+- **WHEN** a única fatura não paga de uma compra parcelada passa a paga por um estorno
+- **THEN** a compra aparece como `finished` em `GET /api/v1/installment-purchases`
 
