@@ -54,7 +54,7 @@ describe('NetWorthCard — valores', () => {
     expect(await findCard()).toHaveTextContent('R$ 15.500,00');
   });
 
-  it('should_list_accounts_investments_and_open_bills_with_a_minus_sign_on_the_bills', async () => {
+  it('should_list_accounts_investments_and_card_debt_with_a_minus_sign_on_the_debt', async () => {
     // Arrange
     stubNetWorth();
     // Act
@@ -66,7 +66,7 @@ describe('NetWorthCard — valores', () => {
     expect(rows).toEqual([
       'ContasR$ 5.000,00',
       'InvestimentosR$ 12.000,00',
-      'Faturas em aberto− R$ 1.500,00',
+      'Dívida nos cartões− R$ 1.500,00',
     ]);
   });
 
@@ -99,14 +99,14 @@ describe('NetWorthCard — valores', () => {
     expect(await findCard()).not.toHaveTextContent('no mês');
   });
 
-  it('should_show_the_formula_note_and_what_is_left_out', async () => {
+  it('should_show_the_formula_note_and_what_the_debt_includes', async () => {
     // Arrange
     stubNetWorth();
     // Act
     renderCard();
     // Assert
     expect(await findCard()).toHaveTextContent(
-      'Patrimônio = contas + investimentos − faturas em aberto. Gastos no cartão ainda fora de fatura fechada não entram.',
+      'Patrimônio = contas + investimentos − dívida nos cartões. A dívida inclui as parcelas que ainda vão cair.',
     );
   });
 

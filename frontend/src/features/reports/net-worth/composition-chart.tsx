@@ -29,19 +29,19 @@ import {
 const MAX_BAR_WIDTH_PX = 36;
 const STACK_ID = 'net-worth-composition';
 
-// Design System, "Paleta de gráficos": os slots em ordem, sem pular. A fatura é negativa e fica
+// Design System, "Paleta de gráficos": os slots em ordem, sem pular. A dívida é negativa e fica
 // abaixo do zero; o nome e o sinal `−` na legenda e no tooltip dizem o que a cor não diz sozinha.
 const SERIES = [
   { key: 'accountsCents', label: 'Contas', color: 'var(--color-chart-1)' },
   { key: 'investmentsCents', label: 'Investimentos', color: 'var(--color-chart-2)' },
-  { key: 'openBillsNegativeCents', label: 'Faturas em aberto', color: 'var(--color-chart-3)' },
+  { key: 'openBillsNegativeCents', label: 'Dívida nos cartões', color: 'var(--color-chart-3)' },
 ] as const;
 
 interface CompositionPoint {
   readonly month: string;
   readonly accountsCents: number;
   readonly investmentsCents: number;
-  /** A fatura em aberto como valor negativo: é o que a coluna desenha abaixo do zero. */
+  /** A dívida nos cartões como valor negativo: é o que a coluna desenha abaixo do zero. */
   readonly openBillsNegativeCents: number;
   readonly netWorthCents: number;
 }
@@ -101,7 +101,7 @@ interface CompositionChartProps {
   className?: string;
 }
 
-/** De que o patrimônio é feito, mês a mês: contas e investimentos acima do zero, faturas abaixo. */
+/** De que o patrimônio é feito, mês a mês: contas e investimentos acima do zero, dívida abaixo. */
 export function CompositionChart({ points, partialMonth, className }: CompositionChartProps) {
   const { areValuesHidden } = useHideValues();
   const axisWidth = useValueAxisWidth();
@@ -118,7 +118,7 @@ export function CompositionChart({ points, partialMonth, className }: Compositio
       <Legend />
       <PartialMonthNote months={points} partialMonth={partialMonth} />
       <ChartContainer className={className} aria-hidden="true">
-        {/* "sign": os valores positivos empilham para cima do zero e os negativos (a fatura) para baixo. Sem isso o negativo entra na pilha positiva. */}
+        {/* "sign": os valores positivos empilham para cima do zero e os negativos (a dívida) para baixo. Sem isso o negativo entra na pilha positiva. */}
         <BarChart accessibilityLayer={false} data={data} margin={CHART_MARGIN} stackOffset="sign">
           <CartesianGrid vertical={false} stroke="var(--color-chart-grid)" />
           <XAxis {...monthAxisProps(points.length)} />
@@ -152,7 +152,7 @@ export function CompositionChart({ points, partialMonth, className }: Compositio
         <p className="sr-only">
           Composição do patrimônio de {formatMonthYear(first.month)} a {formatMonthYear(last.month)}
           : em {formatMonthYear(last.month)}, contas <Money cents={last.accountsCents} />,
-          investimentos <Money cents={last.investmentsCents} />, faturas em aberto{' '}
+          investimentos <Money cents={last.investmentsCents} />, dívida nos cartões{' '}
           <Money cents={-last.openBillsCents} isSigned /> e patrimônio{' '}
           <Money cents={last.netWorthCents} />.
         </p>

@@ -7,7 +7,7 @@ const PERCENT_DECIMALS_DIVISOR = 10;
 export const MIN_POINTS_FOR_CHARTS = 2;
 
 export const NET_WORTH_REPORT_FORMULA_NOTE =
-  'Patrimônio = contas + investimentos − faturas em aberto, dos bancos ativos. Um banco removido do Valora sai do patrimônio a partir do dia em que foi arquivado. Gastos no cartão ainda fora de fatura fechada não entram.';
+  'Patrimônio = contas + investimentos − dívida nos cartões, dos bancos ativos. Um banco removido do Valora sai do patrimônio a partir do dia em que foi arquivado. A dívida inclui as parcelas que ainda vão cair.';
 
 export interface PeriodChange {
   readonly cents: number;
@@ -35,7 +35,7 @@ export function periodChange(points: readonly NetWorthPoint[]): PeriodChange | n
 }
 
 /**
- * Fatia de investimentos na soma de contas e investimentos (a fatura não entra: não é um ativo),
+ * Fatia de investimentos na soma de contas e investimentos (a dívida não entra: não é um ativo),
  * de 0 a 1. Nulo quando a soma não é positiva e a fatia não faz sentido.
  */
 export function investmentsShare(current: NetWorth['current']): number | null {
@@ -52,12 +52,12 @@ export function describeShortHistory(firstSnapshotDate: string | null): string {
 }
 
 /**
- * Fatura com valor negativo é crédito no cartão (estorno maior que a fatura): ela soma ao patrimônio
- * em vez de descontar, e a linha "Faturas em aberto" aparece com `+`. Nulo quando há dívida ou nada.
+ * Dívida com valor negativo é crédito no cartão (estorno maior que a dívida): ela soma ao patrimônio
+ * em vez de descontar, e a linha "Dívida nos cartões" aparece com `+`. Nulo quando há dívida ou nada.
  */
 export function describeCreditBills(openBillsCents: number): string | null {
   if (openBillsCents >= 0) return null;
-  return 'Faturas em aberto com + são crédito no cartão: somam ao patrimônio em vez de descontar.';
+  return 'Dívida nos cartões com + é crédito no cartão: soma ao patrimônio em vez de descontar.';
 }
 
 /** "O histórico começa em 04/11", para a nota abaixo do relatório; nulo sem nenhuma foto. */

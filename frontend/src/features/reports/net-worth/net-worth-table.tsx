@@ -5,7 +5,7 @@ import { formatMonthYear } from '@/lib/format';
 
 import { ReportTable, type ReportTableRow } from '../report-table';
 
-const COLUMNS = ['Contas', 'Investimentos', 'Faturas em aberto', 'Patrimônio'] as const;
+const COLUMNS = ['Contas', 'Investimentos', 'Dívida nos cartões', 'Patrimônio'] as const;
 const PARTIAL_MONTH_LABEL = 'em andamento';
 
 interface NetWorthTableProps {

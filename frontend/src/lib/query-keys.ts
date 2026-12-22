@@ -61,7 +61,8 @@ export type DataChange =
   | 'alerts';
 
 // Lançar, editar, excluir ou resolver duplicata muda a lista, os totais, o gasto dos orçamentos (e os
-// alertas deles), o Início, os relatórios, as candidatas e a projeção do Planejamento, as faturas e os parcelamentos.
+// alertas deles), o Início, os relatórios, as candidatas e a projeção do Planejamento, os parcelamentos e
+// as faturas, que Contas também mostra.
 const AFTER_TRANSACTIONS: readonly QueryKey[] = [
   queryKeys.transactions,
   queryKeys.transactionSummary,
@@ -74,12 +75,14 @@ const AFTER_TRANSACTIONS: readonly QueryKey[] = [
   queryKeys.plannedEntries,
   queryKeys.projection,
   queryKeys.creditCardBills,
+  queryKeys.accounts,
   queryKeys.installmentPurchases,
 ];
 
 // A lista já mostra a categoria nova (atualização otimista); o resto soma por categoria. Trocar a
 // categoria também marca como revisada e pode criar uma sugestão de regra. O detalhe aberto a partir de
-// uma compra parcelada não vem da lista, então busca de novo, e a compra mostra a categoria.
+// uma compra parcelada não vem da lista, então busca de novo, e a compra mostra a categoria. E é a
+// categoria que diz o que é pagamento de fatura: a fatura muda em Faturas, em Contas e na projeção.
 const AFTER_CATEGORY_CHANGE: readonly QueryKey[] = [
   queryKeys.budgets,
   queryKeys.dashboard,
@@ -91,6 +94,9 @@ const AFTER_CATEGORY_CHANGE: readonly QueryKey[] = [
   queryKeys.ruleSuggestions,
   queryKeys.transactionDetail,
   queryKeys.installmentPurchases,
+  queryKeys.creditCardBills,
+  queryKeys.accounts,
+  queryKeys.projection,
 ];
 
 // Nota e etiqueta não mudam valor nem categoria: só a lista, o filtro por etiqueta (lista, resumo e

@@ -33,6 +33,7 @@ function card(overrides: Record<string, unknown> = {}) {
     institutionName: 'Nubank',
     currentBill: bill(),
     upcomingBills: [],
+    currentBillInstallments: null,
     futureInstallments: [],
     ...overrides,
   };
@@ -209,7 +210,41 @@ describe('CreditCardBillsPage upcoming bills and installments', () => {
       within(installments)
         .getAllByRole('listitem')
         .map((month) => month.textContent),
-    ).toEqual(['Fatura de dez. 2026R$ 100,00', 'Fatura de jan. 2027 estimadaR$ 50,00']);
+    ).toEqual(['Fatura de dez. 2026R$ 100,00', 'Fatura de jan. 2027estimadaR$ 50,00']);
+  });
+
+  it('should_say_which_installments_are_already_in_the_current_bill_when_there_are_more_ahead', async () => {
+    // Arrange
+    stubBills([
+      card({
+        currentBillInstallments: { month: '2027-01-01', totalCents: 13068 },
+        futureInstallments: [
+          { month: '2027-02-01', totalCents: 13068, isEstimated: true },
+          { month: '2027-03-01', totalCents: 13068, isEstimated: true },
+        ],
+      }),
+    ]);
+    // Act
+    renderPage();
+    // Assert
+    const installments = await screen.findByRole('region', { name: 'Parcelas futuras' });
+    expect(installments).toHaveTextContent(
+      'R$ 130,68 em parcelas de jan. 2027 já estão na fatura atual.',
+    );
+    expect(within(installments).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('should_say_there_are_none_ahead_when_the_last_installment_is_in_the_current_bill', async () => {
+    // Arrange
+    stubBills([card({ currentBillInstallments: { month: '2027-01-01', totalCents: 13068 } })]);
+    // Act
+    renderPage();
+    // Assert
+    const installments = await screen.findByRole('region', { name: 'Parcelas futuras' });
+    expect(installments).toHaveTextContent(
+      'R$ 130,68 em parcelas de jan. 2027 já estão na fatura atual.Nenhuma parcela depois dela.',
+    );
+    expect(installments).not.toHaveTextContent('Nenhuma compra parcelada em andamento');
   });
 
   it('should_link_to_the_installments_of_this_card_when_the_bills_load', async () => {
@@ -226,13 +261,16 @@ describe('CreditCardBillsPage upcoming bills and installments', () => {
 
   it('should_hide_the_amounts_when_the_hide_values_button_is_on', async () => {
     // Arrange
-    stubBills([card()]);
+    stubBills([card({ currentBillInstallments: { month: '2027-01-01', totalCents: 13068 } })]);
     renderPage();
     const current = await findCurrentBill();
     // Act
     await userEvent.click(screen.getByRole('button', { name: /ocultar valores/i }));
     // Assert
     expect(current).toHaveTextContent('R$ ••••');
+    expect(screen.getByRole('region', { name: 'Parcelas futuras' })).toHaveTextContent(
+      'R$ •••• em parcelas de jan. 2027 já estão na fatura atual.',
+    );
   });
 });
 

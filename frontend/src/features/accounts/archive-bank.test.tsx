@@ -36,6 +36,7 @@ const CHECKING = {
   type: 'checking',
   lastDigits: '1234',
   balanceCents: 300000,
+  currentBillCents: null,
   creditLimitCents: null,
   availableLimitCents: null,
   isHidden: false,

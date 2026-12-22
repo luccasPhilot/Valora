@@ -7,7 +7,7 @@ import { Money } from '@/components/money';
 import type { InstallmentSummary } from '@/lib/api/installment-purchases';
 import { formatMonth, formatPercent } from '@/lib/format';
 
-import { BillMonthBars } from './bill-month-bars';
+import { BillMonthList } from './bill-month-list';
 import { cardLabel } from './purchase-labels';
 
 const PERCENT_TO_RATIO = 100;
@@ -35,7 +35,7 @@ export function CommitmentOverview({ summary }: { summary: InstallmentSummary })
               Nenhuma parcela nas próximas faturas. O que falta é de fatura que já venceu.
             </p>
           ) : (
-            <BillMonthBars months={summary.months} />
+            <BillMonthList months={summary.months} />
           )}
         </DataCard>
         <DataCard title="Limite ocupado por parcelas" icon={CreditCard} className="h-auto">

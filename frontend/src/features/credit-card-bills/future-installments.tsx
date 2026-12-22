@@ -1,35 +1,55 @@
 import { Layers } from 'lucide-react';
 
-import type { InstallmentMonth } from '@/lib/api/credit-card-bills';
+import { Money } from '@/components/money';
+import type { CardBills, CurrentBillInstallments } from '@/lib/api/credit-card-bills';
+import { formatMonthYear } from '@/lib/format';
 
 import { DashboardSection, SectionEmpty, SectionLink } from '../dashboard/dashboard-section';
-import { BillMonthBars } from '../installment-purchases/bill-month-bars';
+import { BillMonthList } from '../installment-purchases/bill-month-list';
 
-interface FutureInstallmentsProps {
-  accountId: string;
-  months: readonly InstallmentMonth[];
+/** Sem esta frase, parece que falta um mês na lista: a parcela dele já está na fatura atual. */
+function CurrentBillNote({ month, totalCents }: CurrentBillInstallments) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      <Money cents={totalCents} /> em parcelas de {formatMonthYear(month.slice(0, 7))} já estão na
+      fatura atual.
+    </p>
+  );
 }
 
-/** Parcelas de compras parceladas que ainda vão chegar, somadas pelo mês da fatura. */
-export function FutureInstallments({ accountId, months }: FutureInstallmentsProps) {
+function InstallmentsContent({ card }: { card: CardBills }) {
+  const { currentBillInstallments, futureInstallments } = card;
+  if (currentBillInstallments === null && futureInstallments.length === 0) {
+    return <SectionEmpty message="Nenhuma compra parcelada em andamento neste cartão." />;
+  }
   return (
-    <DashboardSection
-      title="Parcelas futuras"
-      icon={Layers}
-      action={
-        <SectionLink to={`/parcelamentos?cartao=${accountId}`}>Ver parcelamentos</SectionLink>
-      }
-    >
-      {months.length === 0 ? (
-        <SectionEmpty message="Nenhuma compra parcelada em andamento neste cartão." />
+    <>
+      {currentBillInstallments ? <CurrentBillNote {...currentBillInstallments} /> : null}
+      {futureInstallments.length === 0 ? (
+        <p className="text-sm">Nenhuma parcela depois dela.</p>
       ) : (
         <>
-          <BillMonthBars months={months} />
+          <BillMonthList months={futureInstallments} />
           <p className="text-xs text-muted-foreground">
             Previsão a partir das parcelas já cobradas. Compras novas ficam de fora.
           </p>
         </>
       )}
+    </>
+  );
+}
+
+/** Parcelas de compras parceladas que ainda vão chegar, somadas pelo mês da fatura. */
+export function FutureInstallments({ card }: { card: CardBills }) {
+  return (
+    <DashboardSection
+      title="Parcelas futuras"
+      icon={Layers}
+      action={
+        <SectionLink to={`/parcelamentos?cartao=${card.accountId}`}>Ver parcelamentos</SectionLink>
+      }
+    >
+      <InstallmentsContent card={card} />
     </DashboardSection>
   );
 }

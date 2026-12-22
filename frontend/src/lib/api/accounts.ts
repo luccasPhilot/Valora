@@ -18,8 +18,10 @@ const accountSchema = z.object({
   name: z.string(),
   type: z.enum(['checking', 'savings', 'credit_card', 'cash']),
   lastDigits: z.string().nullable(),
-  /** Nulo em "Dinheiro". No cartão, é a fatura atual. */
+  /** Nulo em "Dinheiro". No cartão, é o limite usado, com as parcelas que ainda vão cair. */
   balanceCents: z.int().nullable(),
+  /** O que falta pagar da fatura atual do cartão, como na tela Faturas; nulo nas outras contas. */
+  currentBillCents: z.int().nullable(),
   creditLimitCents: z.int().nullable(),
   availableLimitCents: z.int().nullable(),
   isHidden: z.boolean(),
