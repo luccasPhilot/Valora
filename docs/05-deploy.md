@@ -265,7 +265,7 @@ As versões seguem `vX.Y.Z` e cada uma vira um release no GitHub, com as notas m
 
 Para publicar uma versão:
 
-1. Escreva a seção `## vX.Y.Z - AAAA-MM-DD` no topo do `CHANGELOG.md`, dentro da PR `develop` → `main`.
+1. Escreva a seção `## vX.Y.Z - AAAA-MM-DD` no topo do `CHANGELOG.md` e rode `npm version X.Y.Z --no-git-tag-version` em `backend/` e em `frontend/`, dentro da PR `develop` → `main`.
 2. Faça o merge da PR com **"Create a merge commit"**. Squash junta tudo num commit só e a lista de commits do release perde o histórico.
 3. Crie a tag no commit da `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`. O push da tag dispara o workflow.
 4. Para publicar uma versão em outro commit (por exemplo, uma antiga), use **Actions → Release → Run workflow**, informando a tag e o commit.
