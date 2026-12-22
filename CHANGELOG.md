@@ -4,6 +4,45 @@ Todas as mudanças relevantes do Valora ficam aqui. O formato segue o [Keep a Ch
 
 O texto de cada versão é escrito à mão. Ao publicar o release, o GitHub Actions ([release.yml](.github/workflows/release.yml)) usa a seção da versão e anexa a lista de commits do intervalo. Como publicar: [docs/05-deploy.md](docs/05-deploy.md#versões-e-releases).
 
+## v0.2.0 - 2026-12-22
+
+Compras parceladas numa tela própria, logos de bancos e estabelecimentos, revisão automática do que você já conhece, widget na tela de bloqueio do iPhone e faturas de cartão com o valor e a situação certos.
+
+### Ao atualizar
+
+- Há duas migrations novas. A segunda preenche a data da compra das parcelas que já estavam gravadas. O `deploy.sh` faz o backup antes de trocar a versão.
+- Atualize **antes de 01/01/2027**: a partir desse dia, sem a correção da fatura aberta, a projeção do mês descontaria também as parcelas das faturas seguintes.
+- Os nomes curtos dos bancos e das contas aparecem depois da próxima sincronização.
+- O widget do iPhone é opcional e instalado à mão pelo Scriptable: [widgets/ios/README.md](widgets/ios/README.md).
+
+### Adicionado
+
+- **Parcelamentos** (`/parcelamentos`): as parcelas de uma compra viram uma compra só, com o total, o que já foi pago, o que falta e a fatura de cada parcela. A tela mostra também o comprometido por mês e o limite ocupado por cartão, com filtro por cartão. O detalhe abre pela lista ou pela linha "Parcela" de qualquer transação parcelada.
+- **Logos de bancos e estabelecimentos:** em Contas, o logo e uma faixa na cor do banco, com o resumo de contas, cartões e investimentos; em Transações e na caixa "Para revisar", o logo do estabelecimento com o selo do banco. Os logos ficam no próprio app, que nunca os busca em outro site.
+- **Nomes curtos:** "Banco Santander Pessoa Física" vira "Santander" no banco, na conta corrente e na poupança. Os cartões continuam com o nome do produto.
+- **Revisão automática:** a transação nova que segue uma regra sua, ou cuja descrição já foi revisada sempre com a mesma categoria, não passa mais pela caixa "Para revisar". Ela leva uma marca na lista e no detalhe. Descrição nova, sem categoria, PIX sem regra e possível duplicata continuam na caixa.
+- **Widget da tela de bloqueio do iPhone:** quantas transações esperam revisão, nos formatos circular e inline, sem nenhum valor em reais. Sem conexão, mostra o último número por até 24 h.
+- **Deploy mais seguro:** o `deploy.sh` testa as imagens novas antes de trocar os containers. Se o teste falhar, a versão anterior continua no ar. O CI também sobe a aplicação inteira para conferir se ela inicia.
+
+### Alterado
+
+- **Parcelas futuras,** em Faturas, usam o mês de vencimento da fatura em que a parcela cai, e não mais o mês da data da parcela.
+- **"Faturas em aberto" virou "Dívida nos cartões"** no cartão e no relatório de patrimônio, porque inclui as parcelas que ainda vão cair. Os valores do patrimônio não mudam.
+- **Valores por mês das parcelas** aparecem numa lista simples, sem barras.
+
+### Corrigido
+
+- **Fatura atual com o valor certo:** a fatura aberta mostrava todo o limite usado, com as parcelas dos meses seguintes. Agora mostra só o que ela vai cobrar, em Faturas, em Contas e na projeção do mês.
+- **Fatura paga que continuava como atrasada:** o Valora passou a reconhecer o pagamento pelo extrato do cartão e pelo débito na conta do mesmo banco, a contar o estorno que completa o pagamento e a não abater da fatura nova o pagamento da anterior.
+- **Lançamento atrasado na projeção** mostra o vencimento original, e não a data de hoje.
+- **Filtros de Transações no iPhone:** abrir o painel não abre mais um seletor sozinho.
+
+### Documentação
+
+- Documentação, Design System e specs do OpenSpec atualizados para as novidades desta versão.
+- O guia de deploy ganhou a criação do arquivo de log do cron: sem ele, o backup semanal e a conferência do disco nunca rodam.
+- O guia dos testes do backend explica as travadas no Windows, e os testes de unidade e de integração agora rodam em sequência.
+
 ## v0.1.0 - 2026-11-26
 
 Fases 3 e 4: patrimônio e relatórios, uma rotina de revisão das transações, conferência dos dados, notas e etiquetas e notificações no iPhone.
