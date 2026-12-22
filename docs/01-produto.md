@@ -22,7 +22,7 @@ A fase de cada item está detalhada no [roadmap](07-roadmap.md).
 
 O **saldo total** é a soma do saldo das contas **corrente e poupança** que você não ocultou dos totais. Ficam de fora:
 
-- os **cartões de crédito**: a fatura não é saldo, e aparece à parte como "faturas em aberto" (a soma das faturas atuais dos cartões não ocultos), junto com o limite disponível;
+- os **cartões de crédito**: a fatura não é saldo, e aparece à parte como "faturas em aberto" (a soma das faturas atuais dos cartões não ocultos, sem as parcelas que ainda vão cair), junto com o limite disponível;
 - a conta **"Dinheiro"**, que não tem saldo;
 - as contas que você marcou com **"Ocultar dos totais"** (no painel de cada conta, na tela de Contas). A conta oculta continua na lista, com a marcação "Fora dos totais".
 
@@ -70,7 +70,7 @@ Quando um banco sai do Meu Pluggy (ou o id dele sai do `PLUGGY_ITEM_IDS`), ele n
 | **Alertas** | Cobrança duplicada, assinatura nova, orçamento perto do limite ou estourado, conexão com banco caída | v2 |
 | **Investimentos** | Posição de cada investimento e o total | v3 |
 | | Investimentos manuais: INCO, Binance e corretoras fora do Open Finance, com valor informado à mão ([regras](#posições-manuais)) | v3 |
-| | Patrimônio no topo da tela: contas + investimentos − faturas em aberto, a variação no mês e a evolução mês a mês ([regras](#patrimônio)) | v3 |
+| | Patrimônio no topo da tela: contas + investimentos − dívida nos cartões, a variação no mês e a evolução mês a mês ([regras](#patrimônio)) | v3 |
 | **Relatórios** | Evolução financeira, histórico de receitas e despesas, análise por categoria, evolução do patrimônio, todos com período e "Ver em tabela" ([regras](#relatórios)) | v3 |
 
 ## Lançamento manual
@@ -144,6 +144,7 @@ Responde "quanto ainda devo em parcelas, e até quando?", juntando as parcelas d
 - **Uma compra** são as parcelas do mesmo cartão com a mesma data de compra, a mesma descrição e o mesmo número de parcelas. O valor fica de fora, porque as parcelas variam em centavos. Duas compras iguais no mesmo dia contam como uma, porque o banco não manda um número da compra.
 - **Cada parcela é da fatura do ciclo em que caiu:** a do primeiro fechamento no dia dela ou depois. Uma compra feita depois do fechamento entra na fatura do mês seguinte.
 - **Estimada:** quando a fatura ainda não chegou do banco, o mês vem do dia de fechamento e de vencimento da última fatura, e a tela diz "estimada". Quando a fatura chega, o mês se corrige sozinho.
+- **Na fatura atual, só as parcelas dela.** Enquanto a fatura não fecha, o banco só informa o limite usado, que já tem a compra parcelada inteira. O Valora desconta as parcelas das faturas seguintes, então a fatura atual mostra o que vai ser cobrado nela, em Faturas, em Contas e na projeção. O limite muda no dia da compra, mas a transação chega de 1 a 3 dias depois: até lá, uma compra parcelada nova aparece inteira.
 - **Paga** quer dizer que a fatura da parcela foi paga, pela mesma regra da [projeção](#projeção-do-fim-do-mês). Fatura vencida e não paga não conta. Sem fatura guardada, a parcela conta como paga depois do vencimento estimado.
 - **Antes do histórico:** as parcelas mais antigas que os dados do Valora contam como pagas, com o valor da primeira que chegou, e aparecem sem mês.
 - **Em andamento** é a compra com alguma parcela não paga; **quitada**, a que tem todas pagas.
@@ -245,15 +246,15 @@ Para o que o Open Finance não traz: fundos da INCO, criptomoedas na Binance, co
 
 ## Patrimônio
 
-O **patrimônio** é quanto você tem de fato: `contas + investimentos − faturas em aberto`. Aparece no topo da tela **Investimentos**, com o total, a variação no mês, as três partes e um gráfico de área mês a mês (6 ou 12 meses) e o link "Ver relatório completo", que abre a [evolução do patrimônio](#evolução-do-patrimônio) nos relatórios.
+O **patrimônio** é quanto você tem de fato: `contas + investimentos − dívida nos cartões`. Aparece no topo da tela **Investimentos**, com o total, a variação no mês, as três partes e um gráfico de área mês a mês (6 ou 12 meses) e o link "Ver relatório completo", que abre a [evolução do patrimônio](#evolução-do-patrimônio) nos relatórios.
 
 - **O que entra:**
   - contas corrente e poupança não ocultas (o mesmo [saldo total](#saldo-total));
   - todos os investimentos, inclusive as posições manuais;
-  - as faturas atuais dos cartões não ocultos, que **descontam**.
-  - Contas e faturas só de bancos **ativos**. A conta "Dinheiro" não tem saldo e fica de fora. A posição manual não tem banco e nunca é "arquivada".
-- **O que não entra:** gastos no cartão que ainda não estão numa fatura fechada (o Pluggy só informa a fatura), financiamentos, empréstimos, imóveis, veículos e outros bens que não são investimentos (a [posição manual](#posições-manuais) de investimento entra). A tela avisa isso numa nota fixa.
-- **Hoje x passado:** o total de hoje vem das posições atuais, então confere com o que Contas e Investimentos mostram. A curva vem das **fotos diárias**.
+  - a dívida nos cartões não ocultos, que **desconta**: a fatura atual e as parcelas que ainda vão cair, porque a compra parcelada já é uma dívida no dia em que é feita. A tela diz isso numa nota fixa. As "faturas em aberto" de Contas não têm essas parcelas, então podem ser menores.
+  - Contas e cartões só de bancos **ativos**. A conta "Dinheiro" não tem saldo e fica de fora. A posição manual não tem banco e nunca é "arquivada".
+- **O que não entra:** financiamentos, empréstimos, imóveis, veículos e outros bens que não são investimentos (a [posição manual](#posições-manuais) de investimento entra).
+- **Hoje x passado:** o total de hoje vem das posições atuais, então o saldo das contas e os investimentos conferem com o que Contas e Investimentos mostram. A curva vem das **fotos diárias**, que sempre guardaram a dívida inteira dos cartões.
 - **Foto que faltou:** cada conta e cada investimento vale a foto mais recente de até 7 dias antes do dia calculado. Uma falha curta da sincronização não abre um buraco no gráfico; depois de 7 dias sem foto, o item sai do total daquele dia.
 - **Um ponto por mês:** o último dia do mês com foto (hoje, no mês atual). Mês sem nenhuma foto fica sem ponto, sem zero inventado.
 - **Histórico só desde a primeira foto.** O Valora não reconstrói o passado a partir das transações. Com menos de dois meses de dados a tela diz "O histórico começa em…" e não desenha o gráfico.
@@ -302,12 +303,12 @@ Responde "estou guardando dinheiro?" (`/relatorios/evolucao-financeira`): quanto
 
 ### Evolução do patrimônio
 
-De que o patrimônio é feito e como ele andou (`/relatorios/patrimonio`), no período dos relatórios. **Não há regra nova**: usa o mesmo cálculo do [patrimônio](#patrimônio) da tela Investimentos (`contas + investimentos − faturas em aberto`, dos bancos ativos, a partir das fotos diárias), então o mês atual mostra o mesmo número nas duas telas.
+De que o patrimônio é feito e como ele andou (`/relatorios/patrimonio`), no período dos relatórios. **Não há regra nova**: usa o mesmo cálculo do [patrimônio](#patrimônio) da tela Investimentos (`contas + investimentos − dívida nos cartões`, dos bancos ativos, a partir das fotos diárias), então o mês atual mostra o mesmo número nas duas telas.
 
 - **Três números:** "Patrimônio hoje" (vermelho só se negativo); "Variação no período", do primeiro ao último ponto, em reais e em percentual sobre o valor do primeiro ponto, com "desde" e a data dele ("—" com menos de 2 pontos, e sem percentual quando o primeiro ponto é zero); "Em investimentos", a fatia dos investimentos na soma de contas e investimentos ("—" quando essa soma não é positiva). A variação mistura rendimento e aportes: a tela diz "variação do patrimônio", sem prometer rentabilidade.
-- **Gráficos** (só com 2 ou mais pontos): o patrimônio total em área e a composição mês a mês em colunas, com Contas, Investimentos e as faturas em aberto abaixo do zero. Cada mês mostra só os dias que têm foto; um período maior que o histórico mostra só o que existe.
+- **Gráficos** (só com 2 ou mais pontos): o patrimônio total em área e a composição mês a mês em colunas, com Contas, Investimentos e a dívida nos cartões abaixo do zero. Cada mês mostra só os dias que têm foto; um período maior que o histórico mostra só o que existe.
 - **Histórico curto:** com um ponto só, no lugar dos gráficos a tela diz "O histórico começa em 04/11. Os gráficos aparecem quando houver dois meses de dados", e a tabela mostra o ponto. A tabela não tem linha de total: o patrimônio não se soma entre meses; a última linha é o mês atual.
-- **O que não entra:** gastos no cartão ainda fora de fatura fechada; um banco removido do Valora sai do patrimônio a partir do dia do arquivamento (a curva do passado não muda); bens que não vêm do Open Finance; patrimônio por tipo de investimento ao longo do tempo; projeção, meta de patrimônio e comparação com inflação.
+- **O que não entra:** um banco removido do Valora sai do patrimônio a partir do dia do arquivamento (a curva do passado não muda); bens que não vêm do Open Finance; patrimônio por tipo de investimento ao longo do tempo; projeção, meta de patrimônio e comparação com inflação.
 - **Sem nenhuma foto:** a tela diz "O patrimônio aparece depois da primeira sincronização" e leva a "Ver contas".
 
 ## Saúde dos dados
