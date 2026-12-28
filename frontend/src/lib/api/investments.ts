@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { apiDelete, apiGet, apiPatch, apiPost } from '../api-client';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPostNoContent } from '../api-client';
 
 // Contrato de /investments. O backend é o dono; estes schemas são a cópia do front
 // (backend/src/modules/investments/investments.routes.ts). Os tipos chegam como códigos do Pluggy.
@@ -37,6 +37,13 @@ const investmentGroupSchema = z.object({
   items: z.array(investmentItemSchema),
 });
 
+const heldConnectionSchema = z.object({
+  connectionId: z.uuid(),
+  institutionName: z.string(),
+  /** AAAA-MM-DD dos valores mostrados: o último dia em que o banco mandou investimentos com saldo. */
+  valuesDate: z.iso.date(),
+});
+
 const investmentsSchema = z.object({
   totals: z.object({
     totalCents: z.int(),
@@ -45,6 +52,8 @@ const investmentsSchema = z.object({
     closedCount: z.int(),
   }),
   groups: z.array(investmentGroupSchema),
+  /** Bancos que deixaram de mandar os investimentos; as posições deles continuam em `groups`. */
+  heldConnections: z.array(heldConnectionSchema),
 });
 
 /** Tipos que uma posição manual aceita (`CRYPTO` é do Valora; o Pluggy não tem tipo de cripto). */
@@ -70,6 +79,7 @@ export type ManualInvestmentChanges = Partial<ManualInvestmentInput>;
 
 export type InvestmentItem = z.infer<typeof investmentItemSchema>;
 export type InvestmentGroup = z.infer<typeof investmentGroupSchema>;
+export type HeldConnection = z.infer<typeof heldConnectionSchema>;
 export type Investments = z.infer<typeof investmentsSchema>;
 
 // Sem paginação: são poucas dezenas de posições no máximo.
@@ -90,4 +100,9 @@ export function updateManualInvestment(id: string, changes: ManualInvestmentChan
 /** Apaga a posição, as fotos dela e os vínculos de metas. */
 export function deleteManualInvestment(id: string): Promise<void> {
   return apiDelete(`/investments/${id}`);
+}
+
+/** Zera as posições mantidas do banco no Valora. Nada é feito no banco. */
+export function confirmInvestmentsRedemption(connectionId: string): Promise<void> {
+  return apiPostNoContent(`/connections/${connectionId}/investments-redemption`);
 }

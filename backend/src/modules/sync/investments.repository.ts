@@ -1,4 +1,4 @@
-import { and, eq, notInArray, sql } from 'drizzle-orm';
+import { and, eq, max, ne, notInArray, sql } from 'drizzle-orm';
 
 import type { DbExecutor } from '../../db/database.js';
 import { investments, investmentSnapshots } from '../../db/schema.js';
@@ -19,6 +19,19 @@ export class InvestmentsRepository {
     const savedRows = await this.upsert(connectionId, syncedInvestments);
     await this.saveSnapshots(savedRows, date);
     return savedRows.length;
+  }
+
+  /** As posições do banco com saldo e o dia da foto mais recente de cada uma. */
+  async findFunded(connectionId: string): Promise<FundedPosition[]> {
+    return this.db
+      .select({
+        pluggyInvestmentId: sql<string>`${investments.pluggyInvestmentId}`,
+        lastSnapshotDate: max(investmentSnapshots.date),
+      })
+      .from(investments)
+      .leftJoin(investmentSnapshots, eq(investmentSnapshots.investmentId, investments.id))
+      .where(and(eq(investments.connectionId, connectionId), ne(investments.balanceCents, 0)))
+      .groupBy(investments.id);
   }
 
   /**
@@ -89,6 +102,11 @@ export class InvestmentsRepository {
         set: { balanceCents: sql`excluded.balance_cents` },
       });
   }
+}
+
+export interface FundedPosition {
+  readonly pluggyInvestmentId: string;
+  readonly lastSnapshotDate: string | null;
 }
 
 interface SnapshotRow {

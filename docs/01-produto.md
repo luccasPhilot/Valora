@@ -229,6 +229,7 @@ A tela **Investimentos** mostra a posição de cada investimento dos seus bancos
 - **Agrupamento:** pelo tipo do Pluggy: Renda fixa, Fundos, Ações, ETFs, Títulos e previdência, COE, Criptomoedas e Outros. O subtipo (CDB, Tesouro Direto, fundo multimercado...) e a instituição aparecem em cada linha.
 - **Percentuais:** a fatia de cada tipo e de cada posição no total, com uma casa decimal.
 - **Posições zeradas** (resgatadas, ou que o banco deixou de devolver) ficam fora da lista e aparecem só como "N posições zeradas não aparecem na lista".
+- **Banco que deixa de mandar os investimentos.** Se um banco tinha posições com saldo e, de repente, nenhuma vem com saldo (todas "resgatadas" de uma vez ou lista vazia), o mais provável é a conexão ter caído. O Valora mantém os últimos valores, não grava a foto do dia e avisa no topo da tela: "O Inter não enviou seus investimentos. Mostrando os valores de 25/12/2026." O aviso some quando o banco volta a mandar. Se o resgate foi real, o botão **"Resgatei tudo"** zera as posições daquele banco no Valora, depois de uma confirmação; nada é feito no banco. Resgatar só parte das posições entra na hora, sem aviso.
 - **Não é o saldo total:** o "Saldo total" do Início continua sendo só corrente e poupança. Investimentos entram no [patrimônio](#patrimônio).
 - **Não mostra rentabilidade.** O Valora guarda só a posição, e a variação dela mistura aporte e rendimento.
 
@@ -255,7 +256,7 @@ O **patrimônio** é quanto você tem de fato: `contas + investimentos − dívi
   - Contas e cartões só de bancos **ativos**. A conta "Dinheiro" não tem saldo e fica de fora. A posição manual não tem banco e nunca é "arquivada".
 - **O que não entra:** financiamentos, empréstimos, imóveis, veículos e outros bens que não são investimentos (a [posição manual](#posições-manuais) de investimento entra).
 - **Hoje x passado:** o total de hoje vem das posições atuais, então o saldo das contas e os investimentos conferem com o que Contas e Investimentos mostram. A curva vem das **fotos diárias**, que sempre guardaram a dívida inteira dos cartões.
-- **Foto que faltou:** cada conta e cada investimento vale a foto mais recente de até 7 dias antes do dia calculado. Uma falha curta da sincronização não abre um buraco no gráfico; depois de 7 dias sem foto, o item sai do total daquele dia.
+- **Foto que faltou:** cada conta e cada investimento vale a foto mais recente de até 7 dias antes do dia calculado. Uma falha curta da sincronização não abre um buraco no gráfico; depois de 7 dias sem foto, o item sai do total daquele dia. Vale também para os [valores mantidos](#investimentos): o total de hoje continua certo, mas a curva cai se o banco passar de 7 dias sem mandar os investimentos.
 - **Um ponto por mês:** o último dia do mês com foto (hoje, no mês atual). Mês sem nenhuma foto fica sem ponto, sem zero inventado.
 - **Histórico só desde a primeira foto.** O Valora não reconstrói o passado a partir das transações. Com menos de dois meses de dados a tela diz "O histórico começa em…" e não desenha o gráfico.
 - **Banco arquivado:** o passado dele continua na curva, que tem um degrau no mês em que ele saiu, como a curva do saldo ([regras](#remover-um-banco-do-valora)). A variação do mês só usa bancos ativos, para não mostrar uma queda que não aconteceu.

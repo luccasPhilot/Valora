@@ -8,6 +8,7 @@ import { ErrorState } from '@/components/states/error-state';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
+import { HeldInvestments } from './held-investments';
 import { InvestmentGroupCard } from './investment-group-card';
 import { describeClosedPositions } from './investment-labels';
 import { colorOfType, colorsByType, type RankedPosition } from './investment-view';
@@ -127,6 +128,7 @@ export function Component() {
   const actions = useManualInvestmentActions();
   return (
     <div className="space-y-4">
+      <HeldInvestments />
       <NetWorthCard />
       <InvestmentsContent
         today={actions.today}

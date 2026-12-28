@@ -53,6 +53,7 @@ function overview(groups: unknown[], closedCount = 0) {
     Response.json({
       totals: { totalCents: 2_600_000, positionsCount: groups.length, closedCount },
       groups,
+      heldConnections: [],
     });
 }
 

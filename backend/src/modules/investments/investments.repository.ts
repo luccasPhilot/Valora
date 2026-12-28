@@ -1,8 +1,11 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, isNotNull, ne, sql } from 'drizzle-orm';
 
 import type { DbExecutor } from '../../db/database.js';
 import { connections, investments, investmentSnapshots } from '../../db/schema.js';
-import { investmentIsOfActiveConnection } from '../connections/active-connection.js';
+import {
+  connectionIsActive,
+  investmentIsOfActiveConnection,
+} from '../connections/active-connection.js';
 import { type InvestmentPosition, investmentSourceSchema } from './investment-groups.js';
 import { investmentInstitutionName } from './investment-institution.js';
 
@@ -21,6 +24,14 @@ export interface InvestmentRecord {
 export interface ManualInvestmentRecord extends ManualInvestmentFields {
   readonly id: string;
   readonly balanceUpdatedOn: string | null;
+}
+
+/** Banco que deixou de mandar investimentos com saldo; os valores são os de `valuesDate`. */
+export interface HeldConnection {
+  readonly connectionId: string;
+  readonly institutionName: string;
+  /** `AAAA-MM-DD`. */
+  readonly valuesDate: string;
 }
 
 const manualInvestmentColumns = {
@@ -52,6 +63,62 @@ export class InvestmentsRepository {
       .leftJoin(connections, eq(connections.id, investments.connectionId))
       .where(investmentIsOfActiveConnection);
     return rows.map((row) => ({ ...row, source: investmentSourceSchema.parse(row.source) }));
+  }
+
+  /** Bancos ativos com valores mantidos e posição com saldo. */
+  async findHeldConnections(): Promise<HeldConnection[]> {
+    const fundedPosition = this.db
+      .select({ id: investments.id })
+      .from(investments)
+      .where(and(eq(investments.connectionId, connections.id), ne(investments.balanceCents, 0)));
+    return this.db
+      .select({
+        connectionId: connections.id,
+        institutionName: connections.institutionName,
+        valuesDate: sql<string>`${connections.investmentsHeldFrom}`,
+      })
+      .from(connections)
+      .where(
+        and(connectionIsActive, isNotNull(connections.investmentsHeldFrom), exists(fundedPosition)),
+      )
+      .orderBy(asc(connections.institutionName), asc(connections.id));
+  }
+
+  async isActiveConnection(connectionId: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: connections.id })
+      .from(connections)
+      .where(and(eq(connections.id, connectionId), connectionIsActive));
+    return row !== undefined;
+  }
+
+  /**
+   * Zera as posições mantidas do banco, com a foto de `today`, e limpa a marca. Devolve `false`, sem
+   * mudar nada, se o banco não tem valores mantidos. A conexão é gravada primeiro: se uma
+   * sincronização estiver no meio, esta espera e confere a marca de novo.
+   */
+  async redeemHeld(connectionId: string, today: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const released = await tx
+        .update(connections)
+        .set({ investmentsHeldFrom: null, updatedAt: sql`now()` })
+        .where(
+          and(
+            eq(connections.id, connectionId),
+            connectionIsActive,
+            isNotNull(connections.investmentsHeldFrom),
+          ),
+        )
+        .returning({ id: connections.id });
+      if (released.length === 0) return false;
+      const redeemed = await tx
+        .update(investments)
+        .set({ balanceCents: 0, updatedAt: sql`now()` })
+        .where(and(eq(investments.connectionId, connectionId), ne(investments.balanceCents, 0)))
+        .returning({ id: investments.id });
+      await this.saveZeroSnapshots(tx, redeemed, today);
+      return true;
+    });
   }
 
   async findById(id: string): Promise<InvestmentRecord | null> {
@@ -126,6 +193,21 @@ export class InvestmentsRepository {
       })
       .returning({ investmentId: investmentSnapshots.investmentId });
     return snapshots.length;
+  }
+
+  private async saveZeroSnapshots(
+    executor: DbExecutor,
+    positions: readonly { readonly id: string }[],
+    date: string,
+  ): Promise<void> {
+    if (positions.length === 0) return;
+    await executor
+      .insert(investmentSnapshots)
+      .values(positions.map(({ id }) => ({ investmentId: id, date, balanceCents: 0 })))
+      .onConflictDoUpdate({
+        target: [investmentSnapshots.investmentId, investmentSnapshots.date],
+        set: { balanceCents: 0 },
+      });
   }
 
   private async upsertSnapshot(

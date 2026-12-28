@@ -19,6 +19,7 @@ const MIGRATION_COUNT = JOURNAL.entries.length;
 const REVIEW_INBOX_MIGRATION = '0012_add_review_inbox';
 const AUTO_REVIEW_MIGRATION = '0016_add_auto_review';
 const PURCHASE_DATE_MIGRATION = '0017_add_purchase_date';
+const HOLD_INVESTMENTS_MIGRATION = '0018_hold_vanished_investments';
 const REVIEW_CHECK_DATABASE = 'review_migration_check';
 
 /** Cópia da pasta de migrations só até antes de `tag`, para montar um banco no estado anterior. */
@@ -254,6 +255,118 @@ describe('migrations', () => {
         });
       } finally {
         await reviewCheck.pool.end();
+        rmSync(previousFolder, { recursive: true, force: true });
+        await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      }
+    });
+  });
+
+  describe('0018_hold_vanished_investments', () => {
+    /** Cada banco com as posições: saldo atual e as fotos por dia. */
+    interface SeededPosition {
+      readonly balance: number;
+      readonly snapshots: Readonly<Record<string, number>>;
+    }
+
+    const BANKS: Readonly<Record<string, Readonly<Record<string, SeededPosition>>>> = {
+      zerado: {
+        a: { balance: 0, snapshots: { '2026-12-19': 100, '2026-12-20': 0, '2026-12-21': 0 } },
+        b: { balance: 0, snapshots: { '2026-12-19': 200, '2026-12-20': 0, '2026-12-21': 0 } },
+        antes: { balance: 0, snapshots: { '2026-12-05': 300, '2026-12-06': 0, '2026-12-20': 0 } },
+      },
+      voltou: {
+        c: { balance: 410, snapshots: { '2026-12-19': 400, '2026-12-20': 0, '2026-12-21': 410 } },
+      },
+      novembro: {
+        d: { balance: 0, snapshots: { '2026-11-10': 500, '2026-11-11': 0, '2026-12-20': 0 } },
+      },
+      parcial: {
+        e: { balance: 0, snapshots: { '2026-12-19': 600, '2026-12-20': 0 } },
+        f: { balance: 700, snapshots: { '2026-12-19': 700, '2026-12-20': 700 } },
+      },
+      arquivado: {
+        g: { balance: 0, snapshots: { '2026-12-19': 800, '2026-12-20': 0 } },
+      },
+    };
+
+    async function seed(checkDatabase: ReturnType<typeof createDatabase>): Promise<void> {
+      const { db } = checkDatabase;
+      for (const [bank, positions] of Object.entries(BANKS)) {
+        await db.execute(sql`
+          insert into connections (pluggy_item_id, institution_name, archived_at)
+          values (${bank}, ${bank}, ${bank === 'arquivado' ? '2026-12-22' : null}::timestamptz)
+        `);
+        for (const [name, { balance, snapshots }] of Object.entries(positions)) {
+          await db.execute(sql`
+            with position as (
+              insert into investments (connection_id, pluggy_investment_id, name, type, balance_cents, raw)
+              select id, ${name}, ${name}, 'FIXED_INCOME', ${balance}, '{"status":"TOTAL_WITHDRAWAL"}'
+              from connections where pluggy_item_id = ${bank} returning id
+            )
+            insert into investment_snapshots (investment_id, date, balance_cents)
+            select position.id, entry.key::date, entry.value::bigint
+            from position, jsonb_each_text(${JSON.stringify(snapshots)}::jsonb) as entry
+          `);
+        }
+      }
+      await db.execute(sql`
+        with position as (
+          insert into investments (source, institution_name, name, type, balance_cents, balance_updated_on)
+          values ('manual', 'INCO', 'manual', 'MUTUAL_FUND', 0, '2026-12-20') returning id
+        )
+        insert into investment_snapshots (investment_id, date, balance_cents)
+        select position.id, day::date, cents from position,
+          (values ('2026-12-19', 900), ('2026-12-20', 0)) as entry(day, cents)
+      `);
+    }
+
+    async function positionsByName(checkDatabase: ReturnType<typeof createDatabase>) {
+      const result = await checkDatabase.db.execute<{
+        name: string;
+        balance: number;
+        snapshots: Record<string, number>;
+      }>(sql`
+        select i.name, i.balance_cents::int as balance, jsonb_object_agg(s.date::text, s.balance_cents) as snapshots
+        from investments i join investment_snapshots s on s.investment_id = i.id group by i.id
+      `);
+      return Object.fromEntries(
+        result.rows.map(({ name, balance, snapshots }) => [name, { balance, snapshots }]),
+      );
+    }
+
+    async function heldBanks(checkDatabase: ReturnType<typeof createDatabase>) {
+      const result = await checkDatabase.db.execute(
+        sql`select institution_name as bank, investments_held_from::text as day from connections where investments_held_from is not null`,
+      );
+      return result.rows;
+    }
+
+    it('should_restore_only_the_positions_of_a_bank_zeroed_at_once_since_december', async () => {
+      // Arrange
+      await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      await database.db.execute(sql.raw(`create database ${REVIEW_CHECK_DATABASE}`));
+      const checkDatabase = createDatabase(databaseUrlFor(REVIEW_CHECK_DATABASE));
+      const previousFolder = migrationsFolderBefore(HOLD_INVESTMENTS_MIGRATION);
+      try {
+        await migrate(checkDatabase.db, { migrationsFolder: previousFolder });
+        await seed(checkDatabase);
+        // Act
+        await runMigrations(checkDatabase.db);
+        // Assert
+        expect(await positionsByName(checkDatabase)).toEqual({
+          a: { balance: 100, snapshots: { '2026-12-19': 100 } },
+          b: { balance: 200, snapshots: { '2026-12-19': 200 } },
+          antes: BANKS.zerado?.antes,
+          c: { balance: 410, snapshots: { '2026-12-19': 400, '2026-12-21': 410 } },
+          d: BANKS.novembro?.d,
+          e: BANKS.parcial?.e,
+          f: BANKS.parcial?.f,
+          g: BANKS.arquivado?.g,
+          manual: { balance: 0, snapshots: { '2026-12-19': 900, '2026-12-20': 0 } },
+        });
+        expect(await heldBanks(checkDatabase)).toEqual([{ bank: 'zerado', day: '2026-12-19' }]);
+      } finally {
+        await checkDatabase.pool.end();
         rmSync(previousFolder, { recursive: true, force: true });
         await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
       }

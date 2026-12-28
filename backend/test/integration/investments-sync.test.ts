@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { investments, investmentSnapshots } from '../../src/db/schema.js';
+import { alerts, investments, investmentSnapshots } from '../../src/db/schema.js';
 import { todayInSaoPaulo } from '../../src/shared/dates.js';
 import {
   buildSyncHarness,
@@ -129,17 +129,6 @@ describe('investimento que sumiu da resposta do banco', () => {
     });
   });
 
-  it('should_zero_every_position_of_the_bank_when_it_returns_an_empty_list', async () => {
-    // Arrange
-    await runSync(harness.syncService);
-    fixtureOf(harness.fixtures, 'item-1').investments = [];
-    // Act
-    await runSync(harness.syncService);
-    // Assert
-    const balances = (await investmentsOfItem('item-1')).map(({ balanceCents }) => balanceCents);
-    expect(balances.every((balance) => balance === 0)).toBe(true);
-  });
-
   it('should_keep_the_other_banks_positions_when_one_bank_returns_an_empty_list', async () => {
     // Arrange
     await runSync(harness.syncService);
@@ -261,5 +250,205 @@ describe('investimento que sumiu da resposta do banco', () => {
     // Assert
     const counts = await countRows(harness.database);
     expect(counts.investmentSnapshots).toBe(counts.investments);
+  });
+});
+
+describe('banco que deixa de mandar investimentos com saldo', () => {
+  function advanceOneDay(): void {
+    harness.clock.now = new Date(harness.clock.now.getTime() + MS_PER_DAY);
+  }
+
+  function withdrawEverything(pluggyItemId: string): void {
+    for (const investment of fixtureOf(harness.fixtures, pluggyItemId).investments) {
+      Object.assign(investment, { balance: 0, status: 'TOTAL_WITHDRAWAL' });
+    }
+  }
+
+  async function heldFrom(pluggyItemId: string): Promise<string | null> {
+    return (await connectionOf(harness.database, pluggyItemId)).investmentsHeldFrom;
+  }
+
+  async function balancesById(pluggyItemId: string): Promise<Record<string, number>> {
+    const rows = await investmentsOfItem(pluggyItemId);
+    return Object.fromEntries(rows.map((row) => [row.pluggyInvestmentId ?? '', row.balanceCents]));
+  }
+
+  /** As posições que ganharam a foto de hoje, com o saldo da foto. */
+  async function todaySnapshots(pluggyItemId: string): Promise<Record<string, number>> {
+    const today = todayInSaoPaulo(harness.clock.now);
+    const entries: [string, number][] = [];
+    for (const row of await investmentsOfItem(pluggyItemId)) {
+      const snapshot = (await snapshotsOf(row.id)).find(({ date }) => date === today);
+      if (snapshot) entries.push([row.pluggyInvestmentId ?? '', snapshot.balanceCents]);
+    }
+    return Object.fromEntries(entries);
+  }
+
+  // Um título já resgatado no item-1, além dos que têm saldo.
+  function addRedeemedInvestment(): string {
+    const fixture = fixtureOf(harness.fixtures, 'item-1');
+    const [first] = fixture.investments;
+    if (!first) throw new Error('Teste: item-1 sem investimentos');
+    const redeemed = { ...first, id: 'redeemed-before', balance: 0, status: 'TOTAL_WITHDRAWAL' };
+    fixture.investments.push(redeemed);
+    return redeemed.id;
+  }
+
+  it('should_keep_the_positions_and_mark_the_bank_when_everything_comes_redeemed_at_once', async () => {
+    // Arrange
+    const redeemedId = addRedeemedInvestment();
+    await runSync(harness.syncService);
+    const before = await investmentsOfItem('item-1');
+    const lastGoodDay = todayInSaoPaulo(harness.clock.now);
+    const alreadyZero = before.filter(({ balanceCents }) => balanceCents === 0);
+    withdrawEverything('item-1');
+    advanceOneDay();
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const after = await investmentsOfItem('item-1');
+    const state = (rows: typeof before) =>
+      rows
+        .filter(({ balanceCents }) => balanceCents !== 0)
+        .map(({ id, balanceCents, raw }) => ({ id, balanceCents, raw }))
+        .sort((left, right) => left.id.localeCompare(right.id));
+    expect(state(after)).toEqual(state(before));
+    expect(await todaySnapshots('item-1')).toEqual(
+      Object.fromEntries(alreadyZero.map((row) => [row.pluggyInvestmentId, 0])),
+    );
+    expect(alreadyZero.map((row) => row.pluggyInvestmentId)).toContain(redeemedId);
+    expect(await heldFrom('item-1')).toBe(lastGoodDay);
+  });
+
+  it('should_keep_the_positions_when_everything_comes_redeemed_during_a_partial_collection', async () => {
+    // Arrange
+    await runSync(harness.syncService);
+    const before = await balancesById('item-1');
+    withdrawEverything('item-1');
+    setItemCollection('item-1', PARTIAL_WITHOUT_INVESTMENTS);
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(await balancesById('item-1')).toEqual(before);
+    expect(await heldFrom('item-1')).not.toBeNull();
+  });
+
+  it('should_keep_the_positions_without_a_snapshot_when_the_list_comes_empty', async () => {
+    // Arrange
+    await runSync(harness.syncService);
+    const before = await balancesById('item-1');
+    const lastGoodDay = todayInSaoPaulo(harness.clock.now);
+    fixtureOf(harness.fixtures, 'item-1').investments = [];
+    advanceOneDay();
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(await balancesById('item-1')).toEqual(before);
+    expect(await todaySnapshots('item-1')).toEqual({});
+    expect(await heldFrom('item-1')).toBe(lastGoodDay);
+  });
+
+  it('should_keep_the_first_date_when_the_bank_stays_empty_for_days', async () => {
+    // Arrange
+    await runSync(harness.syncService);
+    const lastGoodDay = todayInSaoPaulo(harness.clock.now);
+    fixtureOf(harness.fixtures, 'item-1').investments = [];
+    advanceOneDay();
+    await runSync(harness.syncService);
+    advanceOneDay();
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(await heldFrom('item-1')).toBe(lastGoodDay);
+  });
+
+  it('should_not_mark_the_bank_when_an_updating_item_returns_an_empty_list', async () => {
+    // Arrange
+    await runSync(harness.syncService);
+    fixtureOf(harness.fixtures, 'item-1').investments = [];
+    setItemCollection('item-1', { status: 'UPDATING', executionStatus: 'INVESTMENTS_IN_PROGRESS' });
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(await heldFrom('item-1')).toBeNull();
+  });
+
+  it('should_save_zero_snapshots_without_marking_when_the_bank_was_already_zeroed', async () => {
+    // Arrange
+    withdrawEverything('item-1');
+    await runSync(harness.syncService);
+    advanceOneDay();
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(await todaySnapshots('item-1')).toEqual(await balancesById('item-1'));
+    expect(await heldFrom('item-1')).toBeNull();
+  });
+
+  it('should_not_mark_the_bank_when_the_list_is_empty_and_everything_was_already_zeroed', async () => {
+    // Arrange
+    withdrawEverything('item-1');
+    await runSync(harness.syncService);
+    fixtureOf(harness.fixtures, 'item-1').investments = [];
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(await heldFrom('item-1')).toBeNull();
+  });
+
+  it('should_save_the_new_values_and_clear_the_mark_when_the_bank_comes_back', async () => {
+    // Arrange
+    await runSync(harness.syncService);
+    const before = await balancesById('item-1');
+    const fixture = fixtureOf(harness.fixtures, 'item-1');
+    const original = fixture.investments;
+    fixture.investments = [];
+    advanceOneDay();
+    await runSync(harness.syncService);
+    fixture.investments = original;
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(await todaySnapshots('item-1')).toEqual(before);
+    expect(await heldFrom('item-1')).toBeNull();
+  });
+
+  it('should_zero_the_old_positions_when_the_bank_comes_back_with_new_ids', async () => {
+    // Arrange
+    await runSync(harness.syncService);
+    const totalOf = (balances: Record<string, number>) =>
+      Object.values(balances).reduce((sum, balance) => sum + balance, 0);
+    const before = totalOf(await balancesById('item-1'));
+    const fixture = fixtureOf(harness.fixtures, 'item-1');
+    const original = fixture.investments;
+    fixture.investments = [];
+    await runSync(harness.syncService);
+    fixture.investments = original.map((row) => ({ ...row, id: `new-${row.id}` }));
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(totalOf(await balancesById('item-1'))).toBe(before);
+    expect(await heldFrom('item-1')).toBeNull();
+  });
+
+  it('should_ask_for_the_december_31_snapshot_when_the_positions_are_held', async () => {
+    // Arrange
+    harness.clock.now = new Date('2026-12-30T13:00:00Z');
+    await runSync(harness.syncService);
+    // Data fixa: com o `now()` padrão, o teste mudaria de resultado depois de 31/12/2026.
+    await harness.database.db
+      .update(investments)
+      .set({ createdAt: new Date('2026-06-01T12:00:00Z') });
+    withdrawEverything('item-1');
+    advanceOneDay();
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const pending = await harness.database.db
+      .select()
+      .from(alerts)
+      .where(eq(alerts.type, 'year_end_snapshot_pending'));
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.message).toMatch(/foto de 31\/12 de \d+ investimentos?\./);
   });
 });

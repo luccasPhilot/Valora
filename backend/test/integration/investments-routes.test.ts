@@ -1,8 +1,15 @@
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { investments } from '../../src/db/schema.js';
+import { connections, investments, investmentSnapshots } from '../../src/db/schema.js';
+import { todayInSaoPaulo } from '../../src/shared/dates.js';
 import { buildTestApp, type TestApp } from '../helpers/test-app.js';
-import { insertConnection } from './fixtures.js';
+import {
+  archiveConnection,
+  insertConnection,
+  insertInvestmentSnapshot,
+  insertInvestmentWith,
+} from './fixtures.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
 
 let testApp: TestApp;
@@ -125,7 +132,11 @@ describe('GET /api/v1/investments', () => {
     // Assert
     expect({ status, body }).toEqual({
       status: 200,
-      body: { totals: { totalCents: 0, positionsCount: 0, closedCount: 0 }, groups: [] },
+      body: {
+        totals: { totalCents: 0, positionsCount: 0, closedCount: 0 },
+        groups: [],
+        heldConnections: [],
+      },
     });
   });
 
@@ -146,5 +157,136 @@ describe('GET /api/v1/investments', () => {
       'source',
       'subtype',
     ]);
+  });
+});
+
+describe('bancos com valores mantidos', () => {
+  const HELD_FROM = '2026-12-19';
+  const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
+
+  function insertHeldBank(institutionName = 'Inter'): Promise<string> {
+    return insertConnection(database.db, { institutionName, investmentsHeldFrom: HELD_FROM });
+  }
+
+  async function confirmRedemption(connectionId: string) {
+    const response = await testApp.app.inject({
+      method: 'POST',
+      url: `/api/v1/connections/${connectionId}/investments-redemption`,
+    });
+    return { status: response.statusCode, body: response.body };
+  }
+
+  async function balanceOf(investmentId: string): Promise<number | undefined> {
+    const [row] = await database.db
+      .select()
+      .from(investments)
+      .where(eq(investments.id, investmentId));
+    return row?.balanceCents;
+  }
+
+  it('should_list_the_held_bank_and_keep_its_positions_in_the_total', async () => {
+    // Arrange
+    const connectionId = await insertHeldBank();
+    await insertInvestmentWith(database.db, connectionId, 500000);
+    // Act
+    const { body } = await getInvestments();
+    // Assert
+    expect({ held: body.heldConnections, total: body.totals.totalCents }).toEqual({
+      held: [{ connectionId, institutionName: 'Inter', valuesDate: HELD_FROM }],
+      total: 500000,
+    });
+  });
+
+  it('should_return_no_held_banks_when_every_bank_sent_its_investments', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db);
+    await insertInvestmentWith(database.db, connectionId, 500000);
+    // Act
+    const { body } = await getInvestments();
+    // Assert
+    expect(body.heldConnections).toEqual([]);
+  });
+
+  it('should_leave_the_held_bank_out_when_it_is_archived', async () => {
+    // Arrange
+    const connectionId = await insertHeldBank();
+    await insertInvestmentWith(database.db, connectionId, 500000);
+    await archiveConnection(database.db, connectionId, '2026-12-20T12:00:00Z');
+    // Act
+    const { body } = await getInvestments();
+    // Assert
+    expect(body.heldConnections).toEqual([]);
+  });
+
+  it('should_zero_only_the_positions_of_the_bank_when_the_redemption_is_confirmed', async () => {
+    // Arrange
+    const connectionId = await insertHeldBank();
+    const otherBankId = await insertHeldBank('Santander');
+    const redeemedId = await insertInvestmentWith(database.db, connectionId, 500000);
+    const otherId = await insertInvestmentWith(database.db, otherBankId, 300000);
+    await insertInvestmentSnapshot(database.db, redeemedId, HELD_FROM, 500000);
+    // Act
+    const { status } = await confirmRedemption(connectionId);
+    // Assert
+    const snapshots = await database.db
+      .select({ date: investmentSnapshots.date, balanceCents: investmentSnapshots.balanceCents })
+      .from(investmentSnapshots)
+      .orderBy(investmentSnapshots.date);
+    const [bank] = await database.db
+      .select()
+      .from(connections)
+      .where(eq(connections.id, connectionId));
+    expect({
+      status,
+      redeemed: await balanceOf(redeemedId),
+      other: await balanceOf(otherId),
+      heldFrom: bank?.investmentsHeldFrom,
+      snapshots,
+    }).toEqual({
+      status: 204,
+      redeemed: 0,
+      other: 300000,
+      heldFrom: null,
+      snapshots: [
+        { date: HELD_FROM, balanceCents: 500000 },
+        { date: todayInSaoPaulo(new Date()), balanceCents: 0 },
+      ],
+    });
+  });
+
+  it('should_answer_conflict_and_change_nothing_when_the_bank_already_came_back', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db);
+    const investmentId = await insertInvestmentWith(database.db, connectionId, 500000);
+    // Act
+    const { status, body } = await confirmRedemption(connectionId);
+    // Assert
+    expect({
+      status,
+      code: JSON.parse(body).error.code,
+      balance: await balanceOf(investmentId),
+    }).toEqual({ status: 409, code: 'CONFLICT', balance: 500000 });
+  });
+
+  it('should_answer_not_found_when_the_connection_does_not_exist', async () => {
+    // Arrange
+    // Act
+    const { status } = await confirmRedemption(UNKNOWN_ID);
+    // Assert
+    expect(status).toBe(404);
+  });
+
+  it('should_answer_not_found_when_the_connection_is_archived', async () => {
+    // Arrange
+    const connectionId = await insertHeldBank();
+    const investmentId = await insertInvestmentWith(database.db, connectionId, 500000);
+    await archiveConnection(database.db, connectionId, '2026-12-20T12:00:00Z');
+    // Act
+    const { status } = await confirmRedemption(connectionId);
+    // Assert
+    expect({ status, balance: await balanceOf(investmentId) }).toEqual({
+      status: 404,
+      balance: 500000,
+    });
   });
 });
