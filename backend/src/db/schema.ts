@@ -45,6 +45,8 @@ export const connections = pgTable(
     archivedAt: timestamptz('archived_at'),
     // Vencimento do consentimento informado pelo Pluggy na última leitura do item; nulo se não veio.
     consentExpiresAt: timestamptz('consent_expires_at'),
+    // Dia dos valores mantidos quando o banco deixou de mandar investimentos com saldo; nulo = nenhum.
+    investmentsHeldFrom: day('investments_held_from'),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   },

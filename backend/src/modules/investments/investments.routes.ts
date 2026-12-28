@@ -18,6 +18,8 @@ const MANUAL_INVESTMENT_TYPES = [
 
 const investmentParamsSchema = z.object({ id: z.uuid() });
 
+const connectionParamsSchema = z.object({ id: z.uuid() });
+
 const textSchema = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
 
 const createInvestmentBodySchema = z.object({
@@ -62,6 +64,13 @@ const investmentsResponseSchema = z.object({
       items: z.array(investmentItemSchema),
     }),
   ),
+  heldConnections: z.array(
+    z.object({
+      connectionId: z.uuid(),
+      institutionName: z.string(),
+      valuesDate: z.iso.date(),
+    }),
+  ),
 });
 
 const manualInvestmentResponseSchema = z.object({
@@ -94,7 +103,7 @@ export function investmentsRoutes(service: InvestmentsService): FastifyPluginAsy
     app.get(
       '/investments',
       { schema: { response: { 200: investmentsResponseSchema } } },
-      async () => service.overview(),
+      async () => service.view(),
     );
 
     app.post(
@@ -109,6 +118,15 @@ export function investmentsRoutes(service: InvestmentsService): FastifyPluginAsy
         reply
           .status(201)
           .send(toManualInvestmentResponse(await service.createManual(request.body))),
+    );
+
+    app.post(
+      '/connections/:id/investments-redemption',
+      { schema: { params: connectionParamsSchema } },
+      async (request, reply) => {
+        await service.confirmRedemption(request.params.id);
+        return reply.status(204).send();
+      },
     );
 
     app.patch(

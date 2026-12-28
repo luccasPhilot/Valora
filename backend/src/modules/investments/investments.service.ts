@@ -1,7 +1,8 @@
 import { todayInSaoPaulo } from '../../shared/dates.js';
-import { NotFoundError, OpenFinanceReadOnlyError } from '../../shared/errors.js';
+import { ConflictError, NotFoundError, OpenFinanceReadOnlyError } from '../../shared/errors.js';
 import { groupInvestments, type InvestmentOverview } from './investment-groups.js';
 import type {
+  HeldConnection,
   InvestmentsRepository,
   ManualInvestmentFields,
   ManualInvestmentRecord,
@@ -12,12 +13,35 @@ export interface InvestmentsServiceDeps {
   readonly now: () => Date;
 }
 
+export interface InvestmentsView extends InvestmentOverview {
+  readonly heldConnections: HeldConnection[];
+}
+
 export class InvestmentsService {
   constructor(private readonly deps: InvestmentsServiceDeps) {}
 
   // Sem paginação: são poucas dezenas de posições no máximo (até 5 conexões, docs/03-arquitetura.md).
   async overview(): Promise<InvestmentOverview> {
     return groupInvestments(await this.deps.repository.findActivePositions());
+  }
+
+  /** O que a tela Investimentos mostra: as posições e os bancos com valores mantidos. */
+  async view(): Promise<InvestmentsView> {
+    const [overview, heldConnections] = await Promise.all([
+      this.overview(),
+      this.deps.repository.findHeldConnections(),
+    ]);
+    return { ...overview, heldConnections };
+  }
+
+  /** O usuário diz que resgatou tudo do banco. Só muda o registro do Valora. */
+  async confirmRedemption(connectionId: string): Promise<void> {
+    if (!(await this.deps.repository.isActiveConnection(connectionId))) {
+      throw new NotFoundError(`Conexão ${connectionId} não encontrada`);
+    }
+    if (!(await this.deps.repository.redeemHeld(connectionId, this.today()))) {
+      throw new ConflictError(`A conexão ${connectionId} não tem investimentos mantidos`);
+    }
   }
 
   createManual(fields: ManualInvestmentFields): Promise<ManualInvestmentRecord> {

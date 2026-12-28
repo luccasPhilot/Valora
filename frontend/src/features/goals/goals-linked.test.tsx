@@ -124,6 +124,7 @@ function investments(items: unknown[] = [investmentItem()]) {
   return {
     totals: { totalCents: 1_000_000, positionsCount: items.length, closedCount: 0 },
     groups: [{ type: 'FIXED_INCOME', totalCents: 1_000_000, percent: 100, items }],
+    heldConnections: [],
   };
 }
 

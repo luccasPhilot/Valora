@@ -6,6 +6,7 @@ import type {
   ConnectionsRepository,
 } from '../connections/connections.repository.js';
 import type { InvestmentsService } from '../investments/investments.service.js';
+import type { FundedPosition } from './investments.repository.js';
 import type { ItemConnectionState } from './item-status.js';
 import {
   matchVanishedPending,
@@ -528,11 +529,24 @@ interface InvestmentsSave {
   readonly today: string;
 }
 
+/**
+ * Um banco que tinha saldo e não manda nenhum investimento com saldo quase nunca foi todo resgatado:
+ * em geral a conexão caiu. Nesse caso os valores são mantidos até o banco voltar ou o usuário confirmar.
+ * A conexão é sempre gravada antes das posições, na mesma ordem da confirmação do resgate.
+ */
+function saveInvestments(repositories: ItemRepositories, save: InvestmentsSave): Promise<number> {
+  const hasFundedInvestment = save.data.investments.some(({ balanceCents }) => balanceCents !== 0);
+  return hasFundedInvestment
+    ? saveFundedInvestments(repositories, save)
+    : holdFundedInvestments(repositories, save);
+}
+
 /** Zera o que sumiu só com coleta completa: numa parcial, a ausência não quer dizer resgate. */
-async function saveInvestments(
+async function saveFundedInvestments(
   repositories: ItemRepositories,
   { connectionId, overview, data, today }: InvestmentsSave,
 ): Promise<number> {
+  await repositories.connections.releaseInvestments(connectionId);
   const investmentCount = await repositories.investments.upsertWithSnapshots(
     connectionId,
     data.investments,
@@ -543,6 +557,31 @@ async function saveInvestments(
     await repositories.investments.zeroVanishedWithSnapshots(connectionId, returnedIds, today);
   }
   return investmentCount;
+}
+
+/** Mantém as posições com saldo, sem foto do dia, e grava só as que já estavam em zero. */
+async function holdFundedInvestments(
+  repositories: ItemRepositories,
+  { connectionId, overview, data, today }: InvestmentsSave,
+): Promise<number> {
+  // Lista vazia de uma coleta que não terminou não diz nada sobre os investimentos.
+  if (data.investments.length === 0 && overview.investmentsCollection === 'incomplete') return 0;
+  const funded = await repositories.investments.findFunded(connectionId);
+  if (funded.length === 0) {
+    await repositories.connections.releaseInvestments(connectionId);
+  } else {
+    await repositories.connections.holdInvestments(connectionId, valuesDateOf(funded, today));
+  }
+  const heldIds = new Set(funded.map(({ pluggyInvestmentId }) => pluggyInvestmentId));
+  const alreadyZeroed = data.investments.filter(
+    ({ pluggyInvestmentId }) => !heldIds.has(pluggyInvestmentId),
+  );
+  return repositories.investments.upsertWithSnapshots(connectionId, alreadyZeroed, today);
+}
+
+function valuesDateOf(positions: readonly FundedPosition[], today: string): string {
+  const dates = positions.flatMap(({ lastSnapshotDate }) => lastSnapshotDate ?? []);
+  return dates.sort().at(-1) ?? today;
 }
 
 async function saveBills(

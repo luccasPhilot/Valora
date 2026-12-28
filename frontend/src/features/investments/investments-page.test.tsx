@@ -46,6 +46,7 @@ function overview(groups: unknown[], totals: Record<string, number> = {}) {
     Response.json({
       totals: { totalCents: 200000, positionsCount: 3, closedCount: 0, ...totals },
       groups,
+      heldConnections: [],
     });
 }
 

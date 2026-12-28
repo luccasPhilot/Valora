@@ -57,6 +57,7 @@ export type DataChange =
   | 'goals'
   | 'planned-entries'
   | 'investments'
+  | 'investments-redemption'
   | 'accounts'
   | 'alerts';
 
@@ -109,6 +110,14 @@ const AFTER_ANNOTATIONS: readonly QueryKey[] = [
   queryKeys.tags,
 ];
 
+// A posição manual entra no patrimônio, no Início e nas metas vinculadas.
+const AFTER_INVESTMENTS: readonly QueryKey[] = [
+  queryKeys.investments,
+  queryKeys.netWorth,
+  queryKeys.dashboard,
+  queryKeys.goals,
+];
+
 const INVALIDATIONS: Readonly<Record<DataChange, readonly QueryKey[]>> = {
   transactions: AFTER_TRANSACTIONS,
   'transaction-annotations': AFTER_ANNOTATIONS,
@@ -132,8 +141,9 @@ const INVALIDATIONS: Readonly<Record<DataChange, readonly QueryKey[]>> = {
   budgets: [queryKeys.budgets, queryKeys.dashboard, queryKeys.alerts],
   goals: [queryKeys.goals, queryKeys.dashboard],
   'planned-entries': [queryKeys.plannedEntries, queryKeys.projection, queryKeys.dashboard],
-  // A posição manual entra no patrimônio, no Início e nas metas vinculadas.
-  investments: [queryKeys.investments, queryKeys.netWorth, queryKeys.dashboard, queryKeys.goals],
+  investments: AFTER_INVESTMENTS,
+  // Contas mostra quantos investimentos cada banco tem.
+  'investments-redemption': [...AFTER_INVESTMENTS, queryKeys.connections],
   // Ocultar uma conta tira ela das contas paradas da Saúde dos dados; um cartão, dos parcelamentos.
   accounts: [
     queryKeys.accounts,

@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { useInvalidateAfter } from '@/hooks/use-invalidate-after';
 import {
+  confirmInvestmentsRedemption,
   createManualInvestment,
   deleteManualInvestment,
   getInvestments,
@@ -38,5 +39,13 @@ export function useDeleteInvestment() {
   return useMutation({
     mutationFn: (id: string) => deleteManualInvestment(id),
     onSuccess: useInvalidateAfter('investments'),
+  });
+}
+
+/** Também consulta de novo quando falha: se o banco já voltou, o aviso some em vez de insistir no erro. */
+export function useConfirmRedemption() {
+  return useMutation({
+    mutationFn: (connectionId: string) => confirmInvestmentsRedemption(connectionId),
+    onSettled: useInvalidateAfter('investments-redemption'),
   });
 }

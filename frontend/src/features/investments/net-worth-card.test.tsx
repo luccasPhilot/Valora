@@ -253,6 +253,7 @@ describe('NetWorthCard — estados', () => {
       'GET /api/v1/investments': () =>
         Response.json({
           totals: { totalCents: 50000, positionsCount: 1, closedCount: 0 },
+          heldConnections: [],
           groups: [
             {
               type: 'MUTUAL_FUND',
