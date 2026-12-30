@@ -28,6 +28,7 @@ const spreadsheetAmountFormat = new Intl.NumberFormat(LOCALE, {
 });
 const countFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 const percentFormat = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 });
+const rateFormat = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 2 });
 
 const fullDateFormat = new Intl.DateTimeFormat(LOCALE, {
   timeZone: APP_TIMEZONE,
@@ -144,6 +145,11 @@ export function formatSignedPercent(ratio: number): string {
   if (ratio === 0) return formatPercent(0);
   const sign = ratio > 0 ? '+' : MINUS_SIGN;
   return `${sign} ${formatPercent(Math.abs(ratio))}`;
+}
+
+/** Taxa de investimento ou índice: "7,45%". Com uma casa só, "IPCA + 7,45%" ficaria diferente do contrato. */
+export function formatRate(ratio: number): string {
+  return normalize(rateFormat.format(ratio));
 }
 
 export function formatDate(isoDate: string): string {

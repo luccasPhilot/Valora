@@ -12,6 +12,9 @@ Formato
 - Valores em dinheiro estão em centavos, como números inteiros, nas colunas terminadas em _cents.
   Exemplo: amount_cents = -8990 é uma saída de R$ 89,90.
 - Valor negativo é saída de dinheiro; positivo é entrada.
+- Percentuais (a coluna percent de market_indices e as terminadas em _percent) e o preço de uma cota
+  (unit_price) têm casas decimais, com ponto, e não são centavos. Exemplo: indexer_percent = 110 é
+  110% do indexador.
 - Datas de dia estão em AAAA-MM-DD. Instantes (colunas terminadas em _at) estão em ISO 8601, em
   UTC (o "Z" no fim); o horário de Brasília é 3 horas a menos.
 - Colunas JSON (como stats em sync_runs) vêm como texto JSON.

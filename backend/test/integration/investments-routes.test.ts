@@ -12,6 +12,9 @@ import {
 } from './fixtures.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
 
+/** Sem taxa nem valor aplicado guardados, a carteira não tem o que calcular. */
+const NO_RETURNS = { annualRate: null, gain: null };
+
 let testApp: TestApp;
 let database: ReturnType<typeof connectTestDatabase>;
 
@@ -73,7 +76,7 @@ describe('GET /api/v1/investments', () => {
         group.percent,
       ]),
     }).toEqual({
-      totals: { totalCents: 200000, positionsCount: 3, closedCount: 0 },
+      totals: { totalCents: 200000, positionsCount: 3, closedCount: 0, ...NO_RETURNS },
       groups: [
         ['FIXED_INCOME', 150000, 75],
         ['MUTUAL_FUND', 50000, 25],
@@ -90,7 +93,12 @@ describe('GET /api/v1/investments', () => {
     // Act
     const { body } = await getInvestments();
     // Assert
-    expect(body.totals).toEqual({ totalCents: 100000, positionsCount: 1, closedCount: 0 });
+    expect(body.totals).toEqual({
+      totalCents: 100000,
+      positionsCount: 1,
+      closedCount: 0,
+      ...NO_RETURNS,
+    });
   });
 
   it('should_count_zero_positions_as_closed_when_a_cdb_was_redeemed', async () => {
@@ -102,7 +110,12 @@ describe('GET /api/v1/investments', () => {
     // Act
     const { body } = await getInvestments();
     // Assert
-    expect(body.totals).toEqual({ totalCents: 100000, positionsCount: 1, closedCount: 2 });
+    expect(body.totals).toEqual({
+      totalCents: 100000,
+      positionsCount: 1,
+      closedCount: 2,
+      ...NO_RETURNS,
+    });
   });
 
   it('should_order_groups_and_items_by_size_when_there_are_several', async () => {
@@ -133,7 +146,8 @@ describe('GET /api/v1/investments', () => {
     expect({ status, body }).toEqual({
       status: 200,
       body: {
-        totals: { totalCents: 0, positionsCount: 0, closedCount: 0 },
+        totals: { totalCents: 0, positionsCount: 0, closedCount: 0, ...NO_RETURNS },
+        marketRates: { cdi: null, ipca: null },
         groups: [],
         heldConnections: [],
       },
@@ -148,12 +162,24 @@ describe('GET /api/v1/investments', () => {
     const { body } = await getInvestments();
     // Assert
     expect(Object.keys(body.groups[0].items[0]).sort()).toEqual([
+      'annualRatePercent',
+      'appliedCents',
       'balanceCents',
       'balanceUpdatedOn',
+      'contractedRate',
+      'dueDate',
+      'gain',
+      'grossCents',
       'id',
+      'incomeTaxCents',
       'institutionName',
+      'iofCents',
+      'issuerName',
+      'lastTwelveMonths',
       'name',
+      'paysCoupon',
       'percent',
+      'purchaseDate',
       'source',
       'subtype',
     ]);
@@ -229,7 +255,12 @@ describe('bancos com valores mantidos', () => {
     const { status } = await confirmRedemption(connectionId);
     // Assert
     const snapshots = await database.db
-      .select({ date: investmentSnapshots.date, balanceCents: investmentSnapshots.balanceCents })
+      .select({
+        date: investmentSnapshots.date,
+        balanceCents: investmentSnapshots.balanceCents,
+        appliedCents: investmentSnapshots.appliedCents,
+        grossCents: investmentSnapshots.grossCents,
+      })
       .from(investmentSnapshots)
       .orderBy(investmentSnapshots.date);
     const [bank] = await database.db
@@ -248,8 +279,13 @@ describe('bancos com valores mantidos', () => {
       other: 300000,
       heldFrom: null,
       snapshots: [
-        { date: HELD_FROM, balanceCents: 500000 },
-        { date: todayInSaoPaulo(new Date()), balanceCents: 0 },
+        { date: HELD_FROM, balanceCents: 500000, appliedCents: null, grossCents: null },
+        {
+          date: todayInSaoPaulo(new Date()),
+          balanceCents: 0,
+          appliedCents: null,
+          grossCents: 0,
+        },
       ],
     });
   });

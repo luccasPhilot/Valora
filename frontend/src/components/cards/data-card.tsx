@@ -17,7 +17,7 @@ interface DataCardProps {
   tier?: CardTier;
   /** Ícone pequeno ao lado do título (16 px). Só identifica o assunto; nunca compete com o valor. */
   icon?: LucideIcon;
-  /** Marca que liga o cartão a uma legenda (ex.: a fatia de uma barra de composição). */
+  /** Marca que liga o cartão a uma legenda (ex.: a fatia de um gráfico). */
   marker?: ReactNode;
   /** Link ou botão do canto do cabeçalho. */
   action?: ReactNode;

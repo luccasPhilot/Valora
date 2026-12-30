@@ -63,6 +63,9 @@ describe('POST /api/v1/investments', () => {
         ...NEW_FUND,
         source: 'manual',
         balanceUpdatedOn: TODAY,
+        appliedCents: null,
+        contractedRate: null,
+        dueDate: null,
       },
     });
   });
@@ -220,7 +223,11 @@ describe('PATCH /api/v1/investments/:id', () => {
     await send('PATCH', `/api/v1/investments/${id}`, { balanceCents: 100_000 });
     const list = await testApp.app.inject({ method: 'GET', url: '/api/v1/investments' });
     // Assert
-    expect(list.json().totals).toEqual({ totalCents: 100_000, positionsCount: 1, closedCount: 0 });
+    expect(list.json().totals).toMatchObject({
+      totalCents: 100_000,
+      positionsCount: 1,
+      closedCount: 0,
+    });
   });
 
   it('should_reject_with_a_validation_error_when_the_value_is_negative', async () => {

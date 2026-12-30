@@ -1,4 +1,5 @@
 import { Plus, TrendingUp } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -8,10 +9,12 @@ import { ErrorState } from '@/components/states/error-state';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
+import { colorOfType, slicesByType } from './composition';
 import { HeldInvestments } from './held-investments';
+import { InvestmentDetailPanel } from './investment-detail-panel';
 import { InvestmentGroupCard } from './investment-group-card';
 import { describeClosedPositions } from './investment-labels';
-import { colorOfType, colorsByType, type RankedPosition } from './investment-view';
+import type { RankedPosition } from './investment-view';
 import { InvestmentsHero } from './investments-hero';
 import { useInvestments } from './investments-queries';
 import { ManualInvestmentPanel } from './manual-investment-panel';
@@ -19,13 +22,17 @@ import { NetWorthCard } from './net-worth-card';
 import { TopPositions } from './top-positions';
 import { toEditable, useManualInvestmentActions } from './use-manual-investment-actions';
 
+/** Do tamanho da tela pronta (botão, total, ranking e tipos), para ela não pular ao chegar. */
 function InvestmentsSkeleton() {
   return (
-    <div role="status" aria-label="Carregando" className="grid gap-4 lg:grid-cols-12">
-      <Skeleton className="h-64 rounded-xl lg:col-span-7" />
-      <Skeleton className="h-64 rounded-xl lg:col-span-5" />
-      <Skeleton className="h-48 rounded-xl lg:col-span-6" />
-      <Skeleton className="h-48 rounded-xl lg:col-span-6" />
+    <div role="status" aria-label="Carregando" className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <Skeleton className="h-11 w-56 justify-self-end rounded-md lg:col-span-12" />
+      <Skeleton className="h-214 rounded-xl md:h-134 lg:col-span-7 lg:h-190 xl:h-138" />
+      <Skeleton className="h-142 rounded-xl md:h-107 lg:col-span-5 lg:h-190 xl:h-138" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-12">
+        <Skeleton className="h-96 rounded-xl" />
+        <Skeleton className="h-96 rounded-xl" />
+      </div>
     </div>
   );
 }
@@ -72,10 +79,10 @@ function NoInvestmentsState({ closedCount, onAdd }: NoInvestmentsStateProps) {
 interface InvestmentsContentProps {
   today: string;
   onAdd: () => void;
-  onSelectManual: (position: RankedPosition) => void;
+  onSelect: (position: RankedPosition) => void;
 }
 
-function InvestmentsContent({ today, onAdd, onSelectManual }: InvestmentsContentProps) {
+function InvestmentsContent({ today, onAdd, onSelect }: InvestmentsContentProps) {
   const investmentsQuery = useInvestments();
   if (investmentsQuery.isPending) return <InvestmentsSkeleton />;
   if (investmentsQuery.isError) {
@@ -86,7 +93,7 @@ function InvestmentsContent({ today, onAdd, onSelectManual }: InvestmentsContent
   if (investments.groups.length === 0) {
     return <NoInvestmentsState closedCount={investments.totals.closedCount} onAdd={onAdd} />;
   }
-  const colors = colorsByType(investments.groups);
+  const typeSlices = slicesByType(investments.groups);
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       <div className="flex justify-end lg:col-span-12">
@@ -108,8 +115,8 @@ function InvestmentsContent({ today, onAdd, onSelectManual }: InvestmentsContent
               key={group.type}
               group={group}
               today={today}
-              onSelectManual={onSelectManual}
-              color={colorOfType(colors, group.type)}
+              onSelect={onSelect}
+              color={colorOfType(typeSlices, group.type)}
             />
           ))}
         </div>
@@ -126,6 +133,18 @@ function InvestmentsContent({ today, onAdd, onSelectManual }: InvestmentsContent
 // O patrimônio vem de outra consulta e fica no topo em qualquer estado da lista de investimentos.
 export function Component() {
   const actions = useManualInvestmentActions();
+  const [detailPosition, setDetailPosition] = useState<RankedPosition | null>(null);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
+
+  function openPosition(position: RankedPosition) {
+    if (position.source === 'manual') {
+      actions.openEdit(toEditable(position, actions.today));
+      return;
+    }
+    setDetailPosition(position);
+    setIsDetailOpen(true);
+  }
+
   return (
     <div className="space-y-4">
       <HeldInvestments />
@@ -133,7 +152,13 @@ export function Component() {
       <InvestmentsContent
         today={actions.today}
         onAdd={actions.openCreate}
-        onSelectManual={(position) => actions.openEdit(toEditable(position, actions.today))}
+        onSelect={openPosition}
+      />
+      <InvestmentDetailPanel
+        item={detailPosition}
+        isOpen={isDetailOpen}
+        today={actions.today}
+        onClose={() => setIsDetailOpen(false)}
       />
       <ManualInvestmentPanel
         target={actions.panelTarget}

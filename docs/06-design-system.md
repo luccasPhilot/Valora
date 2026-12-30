@@ -50,7 +50,7 @@ O verde tem vários tons, com papéis fixos: o forte (`#027A48`) leva texto e bo
 | `muted-foreground` | `#5A655E` | `#A1A1AA` | Texto secundário, rótulos de seção, legendas, eixos |
 | `accent` | `#EDF7F1` | `#1B1B1F` | Hover de menus e botões fantasma |
 | `accent-foreground` | `#05603A` | `#EDEDEF` | |
-| `destructive` | `#B4372E` | `#E5776C` | Erro, orçamento estourado, saldo negativo |
+| `destructive` | `#B4372E` | `#E5776C` | Erro, orçamento estourado, saldo negativo, investimento que rendeu negativo |
 | `destructive-foreground` | `#FFFFFF` | `#1B0F0D` | Texto sobre `destructive` |
 | `positive` | `#027A48` | `#32D583` | Receitas e variações positivas |
 | `warning` | `#8A5A00` | `#E3B04B` | Texto de atenção |
@@ -85,6 +85,7 @@ Calculado com a fórmula WCAG 2. Mínimo: 4,5:1 para texto e 3:1 para bordas de 
 | `accent-foreground` sobre `accent` | 7,00 | 14,68 |
 | `muted-foreground` sobre `secondary` (rótulos no card de saldo) | 5,43 | 6,18 |
 | `destructive` como texto sobre `card` | 5,95 | 6,40 |
+| `destructive` como texto sobre `secondary` (perda no cartão do total) | 5,33 | 5,42 |
 | `destructive-foreground` sobre `destructive` | 5,95 | 6,41 |
 | `warning` sobre `warning-surface` | 5,28 | 7,46 |
 | `warning` sobre `card` | 5,93 | 9,42 |
@@ -98,6 +99,7 @@ Os números saem do teste `frontend/test/design-tokens.test.ts`, que também con
 - **Receita:** `+ R$ 1.250,00` na cor `positive`.
 - **Despesa:** `− R$ 89,90` na cor do texto normal (`foreground`), **não em vermelho**. A maior parte das transações é despesa; pintar todas de vermelho deixa a tela alarmante e tira o peso dos alertas de verdade.
 - **Saldo negativo de conta** (cheque especial): `destructive`, com o sinal de menos.
+- **Rendimento de investimento:** ganho em `positive` com `+`; perda em `destructive` com `−`. Despesa é a maior parte das transações, e investimento com perda é a exceção que pede atenção. Só o rendimento muda: imposto e desconto continuam na cor normal, e a variação do patrimônio também, porque ela mistura rendimento com gasto do mês.
 - **Transferências internas** (pagamento de fatura, entre contas suas): texto `muted-foreground`, com ícone de setas. Não entram nos totais.
 - Use o sinal de menos tipográfico (`−`, U+2212), não o hífen.
 - A cor de um valor sai de um lugar só: `useAmountTone` (ou `TonedMoney`, que já aplica a cor), em `frontend/src/components`. Com "Ocultar valores" ligado, ele devolve sempre a cor normal (veja [Ocultar valores](#ocultar-valores)).
@@ -136,12 +138,46 @@ Oito cores para gráficos com **mais de uma série** (receitas x despesas, patri
 |---|---|---|
 | Pior par vizinho, daltonismo | 15,2 | 13,0 |
 | Pior par vizinho, visão normal | 28,4 | 24,5 |
-| Contraste mínimo com a superfície | ≥ 3:1 em todas (mín. 3,17 em "Outros") | ≥ 3:1 em todas (mín. 3,51, slot 7) |
+| Contraste mínimo com a superfície | ≥ 3:1 em todas (mín. 3,03, slot 6) | ≥ 3:1 em todas (mín. 3,51, slot 7) |
 
 A ordem foi escolhida testando todas as combinações e ficando com a que mais separa cores vizinhas. **A garantia vale para cores vizinhas na ordem** (barras agrupadas, áreas empilhadas, linhas). Duas cores distantes na ordem (por exemplo, oliva e âmbar) podem se confundir quando aparecem lado a lado. Por isso:
 
 - gráficos de barras, áreas e linhas usam os slots em sequência, sem pular;
-- gráficos em que qualquer marca pode ficar ao lado de qualquer outra (rosca, dispersão) não usam a paleta de oito cores.
+- o gráfico circular, em que a última fatia encosta na primeira, usa a [ordem dele](#gráfico-circular);
+- gráficos em que qualquer marca pode ficar ao lado de qualquer outra (dispersão, mapa) não usam a paleta de oito cores.
+
+### Gráfico circular
+
+**Só na composição dos investimentos,** dentro do cartão do total: por tipo ou por instituição, **um gráfico por vez**, trocado pelo controle segmentado "Tipo | Instituição". Nas outras telas, partes de um total continuam em barras.
+
+Com os slots em sequência, 3, 5 ou 7 fatias fechariam com o verde ao lado da oliva, do âmbar ou da terracota, que o daltonismo confunde com ele. Por isso a ordem depende do número de fatias. As metas são as da paleta (≥ 8 e ≥ 15), nos dois temas:
+
+| Fatias | Slots, na ordem | Pior par: daltonismo / visão normal |
+|---|---|---|
+| 2 | 1, 2 | 13,0 / 30,0 |
+| 3 | 1, 2, 4 | 9,3 / 21,2 |
+| 4 | 1, 2, 3, 4 | 13,0 / 21,2 |
+| 5 | 1, 2, 4, 5, 6 | 9,3 / 22,6 |
+| 6 | 1, 2, 3, 4, 5, 6 | 13,0 / 25,0 |
+| 7 | 1, 2, 3, 4, 5, 8, 6 | 10,0 / 19,9 |
+| 8 | 1, 2, 3, 4, 5, 8, 7, 6 | 13,0 / 20,8 |
+| 9 ou mais | a ordem de 8, e o cinza de "Outros" da nona em diante | 10,9 / 15,5 (com 9) |
+
+O teste dos tokens refaz a conta de 2 a 9 fatias com as cores do CSS. Regras:
+
+- **Anel** da maior fatia para a menor, a partir do alto e no sentido do relógio, com 2 a 3 px de espaço entre elas. Mede 14 rem com a legenda ao lado e 12 rem com ela embaixo. Fatia com menos de 1,5% é desenhada com 1,5%, para não sumir; a legenda mostra o percentual certo.
+- **Lugar:** o anel à esquerda e, à direita, o controle com a legenda logo abaixo. Em cartão com menos de 28 rem de conteúdo, um embaixo do outro: controle, anel e legenda. Na troca, o controle e o anel não saem do lugar.
+- **Legenda:** a marca, o nome, o valor e o percentual (`text-xs`, apagado). Em coluna estreita, o valor desce para baixo do nome.
+- **Destaque:** o mouse numa fatia ou na linha dela engrossa a fatia, apaga as outras (35%) e mostra o percentual e o nome no meio do anel, que em repouso fica vazio. No celular, um toque destaca e outro desfaz.
+- **Movimento:** as fatias se abrem quando metade do anel aparece na tela e, na troca, deslizam da divisão antiga para a nova ([tempos](#movimento)).
+- **Fundo `secondary`,** o do cartão do total. Contraste das cores sobre ele:
+
+| | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | "Outros" |
+|---|---|---|---|---|---|---|---|---|---|
+| Claro (`#E7F6EC`) | 5,07 | 2,78 | 5,24 | 2,78 | 4,62 | 2,71 | 5,74 | 2,86 | 2,83 |
+| Escuro (`#222226`) | 3,05 | 4,75 | 3,51 | 3,12 | 3,07 | 4,86 | 2,97 | 4,96 | 4,60 |
+
+- **A cor nunca é a única identificação,** e por isso os valores abaixo de 3:1 são aceitos aqui: a legenda traz o nome, o valor e o percentual de cada fatia, e o anel tem um resumo para leitor de tela. Gráfico sem essa legenda não usa o `secondary` como fundo.
 
 ### Gastos por categoria
 
@@ -273,6 +309,7 @@ Logos de bancos e de estabelecimentos conhecidos (Spotify, iFood, Copel) deixam 
 - Botões: leve redução de escala ao pressionar (`scale(0.98)`).
 - Menu lateral ao recolher ou expandir: 200 ms com `ease-out` na largura, no cabeçalho (72 → 112 px) e nos espaços entre grupos, para os itens deslizarem em vez de pular; o ícone não se mexe de lado (12 px de margem nos dois estados). Os nomes saem na hora ao recolher e, ao expandir, entram em 150 ms com 75 ms de atraso, quando o menu já abriu o bastante para o texto não aparecer cortado.
 - Gráficos: animação de entrada de no máximo 300 ms.
+- [Gráfico circular](#gráfico-circular): 300 ms para as fatias se abrirem e para deslizarem na troca; 200 ms no destaque da fatia. Tudo com `ease-out`.
 - Com `prefers-reduced-motion`, as animações são desligadas.
 - Sem efeitos chamativos (contador girando, confete).
 
@@ -384,7 +421,7 @@ No computador, os mesmos blocos ficam numa grade de 12 colunas, sem mudar a orde
 No tablet (2 colunas), saldo, atalhos, números do mês, gráfico e últimas transações ocupam a linha toda; projeção e metas, e também categorias e orçamentos, ficam lado a lado. Quando a projeção não vem (mês que não é o atual), o cartão some e o das metas fica sozinho.
 
 **Detalhes de implementação:**
-- Os números do mês são três cards: **Receitas do mês**, **Despesas do mês** e **Resultado do mês** (receitas menos despesas, calculado no front, com `+` ou `−` e a cor normal do texto: vermelho é só para estouro, erro e saldo negativo). Receitas e despesas ficam lado a lado a partir de 400 px e o resultado ocupa a linha de baixo; abaixo de 400 px empilham, para o valor nunca ser cortado (em 320 px, "+ R$ 12.345,67" não cabe em meia coluna). No computador os três empilham à direita, com a mesma altura, ocupando a altura do card de saldo e dos atalhos: card de resumo não estica sem conteúdo.
+- Os números do mês são três cards: **Receitas do mês**, **Despesas do mês** e **Resultado do mês** (receitas menos despesas, calculado no front, com `+` ou `−` e a cor normal do texto: vermelho é só para estouro, erro, saldo negativo e investimento que rendeu negativo). Receitas e despesas ficam lado a lado a partir de 400 px e o resultado ocupa a linha de baixo; abaixo de 400 px empilham, para o valor nunca ser cortado (em 320 px, "+ R$ 12.345,67" não cabe em meia coluna). No computador os três empilham à direita, com a mesma altura, ocupando a altura do card de saldo e dos atalhos: card de resumo não estica sem conteúdo.
 - Os meses do eixo do gráfico são sempre abreviados ("jun."): os nomes inteiros se sobrepõem na coluna de 7/12 do computador.
 - Com os valores ocultos, o eixo vertical do gráfico some junto, porque mostraria os mesmos números.
 - Cada gráfico tem um resumo para leitor de tela (a tabela dos 6 meses; o saldo no primeiro e no último dia do gráfico de área).
@@ -402,27 +439,35 @@ Todo cartão de dados tem a mesma escala de peso, para o olho achar o número pr
 | — | **Título do cartão** | `type-label` (12 px, caixa alta, apagado) com ícone de 14 px. Só diz o assunto | `DataCard` |
 | — | **Número-chave** | o maior texto do cartão: `type-display` no herói, `type-value-lg` nos demais, `md` (24 px) quando precisa caber em meia coluna | `Metric` |
 | — | **Contexto** | `text-sm`, `muted-foreground`, uma linha | `Metric caption` |
-| 3 | **Linhas** | sem moldura: nome `text-sm` médio, valor `text-sm` em negrito, subtítulo e percentual `text-xs` apagados. Opcionais: um selo ao lado do nome, uma terceira linha de detalhe `text-xs` apagada e, com `onSelect`, a linha inteira vira um botão de 48 px que abre o item | `ValueRow` |
+| 3 | **Linhas** | sem moldura: nome `text-sm` médio, valor `text-sm` em negrito, subtítulo e a nota embaixo do valor (`valueNote`: a fatia do total ou quanto rendeu) `text-xs` apagados. Opcionais: um selo ao lado do nome, linhas de detalhe `text-xs` apagadas, que **quebram em vez de serem cortadas**, e, com `onSelect`, a linha inteira vira um botão de 48 px que abre o item | `ValueRow` |
 
 Regras:
 - Título, ícone e valor **nunca** têm o mesmo tamanho. O ícone não vira bolinha grande ao lado do título.
 - Listas longas mostram as 5 primeiras e "Mostrar mais N".
-- Vermelho só no número do herói quando negativo (saldo), nunca em despesa.
+- Vermelho só no número do herói quando negativo (saldo) e no investimento que rendeu negativo, nunca em despesa.
 - Grades de uma coluna usam `grid-cols-1` (coluna `minmax(0, 1fr)`): sem isso o cartão cresce até o conteúdo e alarga a página no celular.
 
 ### Investimentos
 
-Ordem da tela, em todas as larguras (coluna única no celular; no computador, herói em 7 colunas e ranking em 5):
+Ordem da tela, em todas as larguras (coluna única no celular):
 
 0. **Patrimônio** (`DataCard tier="hero"`, largura toda; no canto do cabeçalho, o link "Ver relatório completo" para `/relatorios/patrimonio`): total em `display` (vermelho só se negativo), variação no mês (ícone e texto, igual à do saldo), as linhas "Contas", "Investimentos" e "Dívida nos cartões" (com `−`), o controle "6 meses" / "12 meses" (padrão 12), o gráfico de área mensal e a nota "Patrimônio = contas + investimentos − dívida nos cartões. A dívida inclui as parcelas que ainda vão cair." Vem de outra consulta (`GET /net-worth`) e tem os próprios estados: se falhar, mostra "Tentar de novo" dentro do cartão e o resto da tela continua.
-1. **Herói** (nível 1): total em `display`, "N posições em M instituições", a **barra de composição por tipo** e a legenda (cor, tipo, valor, percentual).
-2. **Maiores posições** (nível 2): ranking numerado das 5 maiores, em barras finas de `primary`, cada uma com o tamanho do percentual da posição no total investido.
+1. **Herói** (nível 1): total em `display`, "N posições em M instituições", **a taxa ao ano e quanto já rendeu**, o [gráfico circular](#gráfico-circular) da composição, com o controle "Tipo | Instituição", e, por último, o CDI e o IPCA com a data de cada um.
+2. **Maiores posições** (nível 2): ranking numerado das 5 maiores, em barras finas de `primary`, cada uma com o tamanho do percentual da posição no total investido. Embaixo, a origem e a taxa contratada. Fica ao lado do herói a partir de 1024 px (7 e 5 de 12 colunas).
 3. **Posições por tipo**: um cartão por tipo (título pequeno, total em `type-value-lg`, "% do total" e as linhas, com "Mostrar mais").
 4. Rodapé "N posições zeradas não aparecem na lista", só quando houver.
 
-**Exceção de cor, só desta tela:** a barra de composição, a legenda e o marcador de cada cartão por tipo usam os slots da [paleta de gráficos](#paleta-de-gráficos) em ordem (tipos são poucos e fixos). **Não é um padrão para as outras telas**, que continuam com uma cor só. A cor só marca; o nome do tipo sempre aparece em texto, e a barra tem um resumo para leitor de tela.
+**Exceção de cor, só desta tela:** o gráfico circular, a legenda dele e o marcador de cada cartão por tipo usam a paleta de gráficos. O cartão do tipo leva a mesma cor da fatia dele. **Não é um padrão para as outras telas**, que continuam com uma cor só.
 
-**Exceção ao "um herói por tela":** em Investimentos há dois cartões `secondary`, porque cada um responde a uma pergunta diferente ("quanto eu tenho?" e "como está investido?"). Os dois não competem: o patrimônio vem primeiro e é o único com gráfico.
+**Rentabilidade** ([regras](01-produto.md#rentabilidade)):
+- **Os dois números do herói** ficam um embaixo do outro no celular e lado a lado a partir de 640 px. Cada um tem o valor (`Metric`, `md`: "14,14% a.a.", "+ R$ 1.000,00"), uma linha de contexto ("103,3% do CDI · Bruto", "+ 7,1% desde a aplicação") e quanto da carteira ele cobre ("Considera 75% da carteira"), que some em 100%. O número que não dá para calcular não aparece.
+- **Textos curtos, sem rótulo:** o "a.a." e o "desde a aplicação" já dizem o que cada número é. Os nomes "Rende por ano" e "Já rendeu" existem só para leitor de tela.
+- **Linha da posição:** nome; subtipo e instituição; e, na linha de detalhe, a taxa contratada, a taxa ao ano e o vencimento ("108% do CDI · 14,82% a.a. · Vence em set. 2029"). Num fundo, "12% em 12 meses". Num prefixado, a taxa aparece uma vez só. À direita, o saldo e, embaixo, quanto já rendeu ("+ 10%"). A posição manual põe "Atualizado em…" numa linha própria.
+- **Termos lado a lado** (`InlineTerms`): cada termo desce inteiro para a linha de baixo quando não cabe, e o "·" nunca sobra no começo da linha.
+- **Ganho** em `positive`, com `+`. **Perda** em `destructive`, com `−`: na linha, no herói, no detalhe, no painel da posição manual e nos 12 meses de um fundo ([regra](#valores-financeiros)).
+- **Com "Ocultar valores",** os valores em reais somem em toda parte, inclusive no detalhe. Percentuais, taxas e datas continuam.
+
+**Exceção ao "um herói por tela":** em Investimentos há dois cartões `secondary`, porque cada um responde a uma pergunta diferente ("quanto eu tenho?" e "como está investido?"). Os dois não competem: o patrimônio vem primeiro e mostra a evolução no tempo; os investimentos mostram a divisão de hoje.
 
 **Cartão de patrimônio e gráfico mensal:**
 - Gráfico de **área** com uma série só (slot 1 da paleta), linha de 2 px, preenchimento a 15% sumindo para 0, grade horizontal fina e eixo X com meses abreviados ("nov."). Sem legenda (uma série). O tooltip mostra o mês ("novembro de 2026") e o patrimônio.
@@ -466,7 +511,7 @@ Uma área com um relatório por endereço (`/relatorios/receitas-e-despesas`, `/
 - **Tabela:** `ReportTable` com uma coluna por série e a coluna "Total"; o nome da coluna é truncado (`title` com o nome inteiro).
 
 **Gráficos de evolução financeira** (`features/reports/savings-evolution/`): três gráficos, cada um no seu cartão e com a **sua escala**, nunca dois eixos no mesmo gráfico. Todos de uma série só, então sempre o slot 1.
-- **Resultado do mês:** barras com topo de 4 px; os meses negativos descem da **linha do zero**, que fica sempre visível (`muted-foreground`). **Resultado negativo não usa vermelho nas barras** (o vermelho é de estouro, erro e saldo negativo): o sinal `−` no tooltip e na tabela e o texto dizem o que a forma já mostra. Largura cheia (240 px de altura, 288 px a partir de 1024 px).
+- **Resultado do mês:** barras com topo de 4 px; os meses negativos descem da **linha do zero**, que fica sempre visível (`muted-foreground`). **Resultado negativo não usa vermelho nas barras** (o vermelho é de estouro, erro, saldo negativo e investimento que rendeu negativo): o sinal `−` no tooltip e na tabela e o texto dizem o que a forma já mostra. Largura cheia (240 px de altura, 288 px a partir de 1024 px).
 - **Taxa de poupança:** linha de 2 px com pontos pequenos e eixo em `%`, referência em 0%. Meses sem receita **interrompem** a linha (não viram zero); o ponto mostra um mês isolado entre dois sem receita.
 - **Sobra acumulada:** área (cor da série a 15%, sumindo para 0) com a linha do zero; pode descer abaixo dela. Uma frase abaixo diz que **não é saldo nem patrimônio**.
 - Os dois últimos ficam lado a lado a partir de 1024 px e empilhados abaixo disso. O eixo sempre inclui o zero. Tooltip do resultado: receitas, despesas, resultado com sinal e taxa; os outros, o valor do mês. Mês em andamento marcado em texto ("nov. 2026 em andamento" abaixo do título e "(em andamento)" no tooltip), sem hachura.
@@ -516,7 +561,8 @@ A base é o shadcn/ui, com os tokens deste documento. Os componentes do Valora s
 | Progresso de meta (v2) | `Progress` | Valor acumulado / desejado, percentual, prazo estimado |
 | Linha de compra parcelada | lista + `button` | Uma linha por compra, dentro de um cartão com divisórias: ícone da loja ou da categoria com o selo do banco, descrição em até duas linhas, selo "1 de 3" em `secondary`, "Cartão · comprada em dd/mm/aaaa" e o valor da parcela à direita. Embaixo (ao lado, a partir de 1024 px), a barra das parcelas pagas (trilho `track`, preenchimento `primary`, nunca as cores de status), "Pago R$ X · Falta R$ Y" e "Última parcela na fatura de <mês de ano>". A linha inteira abre o detalhe |
 | Detalhe da compra parcelada | `Sheet` / `Dialog` | O mesmo painel do detalhe da transação, com uma rolagem só; a compra e as parcelas se abrem uma a partir da outra, no mesmo painel. Total como despesa (`−`, cor normal), barra "Parcelas pagas N de M", "Pago" e "Falta". As parcelas são uma lista **vertical** em qualquer largura, com o mês da fatura (e "estimada") e a situação com ícone e texto: `circle-check` "Paga", `receipt` "Na fatura", `circle-dashed` "Prevista"; no lugar do mês, `history` "Antes do histórico". A parcela atual tem fundo `secondary` |
-| Posição manual de investimento | `ValueRow` + `FormPanel` | Na tela Investimentos, a linha traz o selo "Manual" (pílula com borda, `text-xs`, `muted-foreground`, ao lado do nome, que é quem encolhe), a instituição e "Atualizado em dd/mm/aaaa". Passados 30 dias, a linha diz "Atualizado em … · Desatualizado", **em texto na cor normal**: vermelho é só para estouro, erro e saldo negativo. Tocar abre o painel (folha de baixo no celular, lateral no tablet, janela no computador) com "Atualizar valor", nome, instituição, tipo em controle segmentado, "Salvar", "Encerrar posição" e "Excluir" (os dois com confirmação, no `ConfirmDialog`; encerrar usa o botão padrão, excluir o destrutivo). Posição do Open Finance não tem ação |
+| Posição manual de investimento | `ValueRow` + `FormPanel` | Na tela Investimentos, a linha traz o selo "Manual" (pílula com borda, `text-xs`, `muted-foreground`, ao lado do nome, que é quem encolhe), a instituição, a taxa e o vencimento, se informados, e "Atualizado em dd/mm/aaaa". Passados 30 dias, a linha diz "Atualizado em … · Desatualizado", **em texto na cor normal**: não é erro nem perda. Tocar abre o painel (folha de baixo no celular, lateral no tablet, janela no computador) com "Atualizar valor", nome, instituição, tipo em controle segmentado, o grupo **"Rendimento (opcional)"** e, depois do formulário, "Encerrar posição" e "Excluir" (os dois com confirmação, no `ConfirmDialog`; encerrar usa o botão padrão, excluir o destrutivo). O grupo fica depois de uma divisória, com uma frase que diz para que serve, e tem "Valor aplicado", "Taxa" (lista suspensa "Sem taxa", "% do CDI", "CDI +", "IPCA +" e "Prefixada", com o percentual ao lado em teclado decimal; sem taxa, o percentual some) e "Vencimento" (campo de data). Na edição, a fatia da carteira vai na descrição do painel, e o rendimento salvo, embaixo do valor aplicado. **"Salvar" fica fixo no rodapé**, como em [Nova transação](#nova-transação), porque o formulário passa da altura da tela; ao salvar com erro, o foco vai para o primeiro campo com problema. Ao fechar, o foco volta para a linha que abriu |
+| Detalhe do investimento | `Sheet` / `Dialog` (`FormPanel`) | Só leitura, para as posições do Open Finance. Saldo em destaque, quanto rendeu "desde a aplicação" (como a variação do saldo) e a fatia da carteira; depois o contrato (taxa contratada, quanto rende por ano, compra, vencimento e emissor) e a conta do rendimento por extenso, em linhas com divisória: valor aplicado, rendimento bruto, imposto de renda, IOF, "Outros descontos" e valor líquido em negrito. Rendimento negativo fica em `destructive`; imposto e desconto, na cor normal. O que o banco não manda não ocupa linha, nem imposto zerado. Sem valor aplicado, uma frase diz por que não dá para calcular. Ao fechar, o foco volta para a linha que abriu |
 | Selo de meta vinculada | — | "Vinculada · N itens" em `secondary`, com ícone `link-2`, no cartão da meta. Metas manuais não têm selo |
 | Painel de meta vinculada | `Sheet` / `Dialog` | No lugar de "Registrar aporte", "Registrar retirada" e do histórico, a seção "Itens vinculados" com o saldo de cada item. Item de banco arquivado leva ícone `archive` e o texto "Banco removido do Valora: não conta". Traz as notas "O valor acompanha o saldo e muda na sincronização diária" e "O ritmo vem da variação dos saldos… e mistura aporte e rendimento", e, havendo aportes guardados, uma linha com o valor deles. No formulário, o controle segmentado "Eu informo" / "Vinculada" mostra a lista de contas e investimentos com caixas de seleção, a "Soma atual" e o aviso do item que já está em outra meta; o valor inicial some |
 | Seletor (lista suspensa) | `Select` (`<select>` nativo + `Popover`) | O campo é sempre um `<select>` de 44 px, com `radius-md` e chevron que gira ao abrir. **Toque** (`pointer: coarse`): abre o seletor do sistema, o mais fácil com uma mão. **Mouse** (`hover: hover` e `pointer: fine`): abre a lista do Valora, porque a do navegador não segue tema, raio nem tipografia. A lista usa o `Popover` (`border`, fundo `popover`, sombra nível 2), tem a largura do campo (mínimo 224 px), 320 px de altura no máximo com rolagem, linhas de 40 px com `radius-sm`, ativa em `accent`, selecionada em `secondary` com ✓ em `primary`, e rótulos de grupo no estilo `label`. Com 8 opções ou mais aparece o campo "Buscar" (sem acento e sem diferenciar maiúsculas). Teclado: setas, Home, End, Enter, Esc, e Espaço, Enter ou seta abrem o campo. Categorias mostram o ícone ao lado do nome |
@@ -601,7 +647,7 @@ Erros aparecem embaixo do campo, em `destructive`, em linguagem simples ("Inform
 - **Formas:**
   - evolução no tempo → linha ou área;
   - comparar meses → barras agrupadas;
-  - partes de um total → lista de barras horizontais;
+  - partes de um total → lista de barras horizontais (na composição dos investimentos, [gráfico circular](#gráfico-circular));
   - evolução de uma medida que passa por zero (resultado, sobra acumulada) → barras, linha ou área com a **linha do zero** visível, sem vermelho só porque é negativa;
   - partes de um total mês a mês → colunas empilhadas, com a cor pela posição no ranking (nunca uma cor fixa por categoria);
   - um número só → card de resumo, sem gráfico.
@@ -625,6 +671,7 @@ Erros aparecem embaixo do campo, em `destructive`, em linguagem simples ("Inform
 | Receita / despesa | `+ R$ 50,00` / `− R$ 50,00` | Sinal explícito; menos tipográfico (U+2212) |
 | Valores compactos (eixos) | `R$ 1,2 mil`, `R$ 3,4 mi` | `notation: 'compact'` |
 | Percentual | `12,5%` | `Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 })` |
+| Taxa de investimento ou índice | `7,45%`, `13,65% a.a.` | O mesmo, com até **duas** casas (`formatRate`), como no contrato. Só para a taxa contratada, a taxa ao ano, o CDI e o IPCA; rendimento, fatia e "% do CDI" calculado continuam com uma |
 | Data completa | `03/11/2026` | `dd/MM/yyyy` |
 | Data em listas | `seg., 3 de nov.`, `Hoje`, `Ontem` | `Intl.DateTimeFormat('pt-BR', ...)` |
 | Mês | `novembro de 2026`, `nov. 2026` | |

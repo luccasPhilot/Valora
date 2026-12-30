@@ -89,7 +89,7 @@
   ],
   "narrative": {
     "northStar": "O Extrato Sereno",
-    "overview": "O Valora se comporta como um extrato bancário bem diagramado: o número que responde à pergunta vem primeiro, grande e em Montserrat Alternates, e todo o resto fica em segundo plano. O fundo é neutro e o verde aparece só onde ajuda a decidir: ação, foco, item ativo e valores positivos. Vermelho é reservado para estouro, erro e saldo negativo.\n\nA linha é Clean Fintech + Organic Green: minimalista, amigável e sofisticada, diferenciada pela qualidade dos detalhes e não pela quantidade de efeitos. Os componentes são arredondados e calmos em repouso, e firmes ao toque.",
+    "overview": "O Valora se comporta como um extrato bancário bem diagramado: o número que responde à pergunta vem primeiro, grande e em Montserrat Alternates, e todo o resto fica em segundo plano. O fundo é neutro e o verde aparece só onde ajuda a decidir: ação, foco, item ativo e valores positivos. Vermelho é reservado para estouro, erro, saldo negativo e investimento que rendeu negativo.\n\nA linha é Clean Fintech + Organic Green: minimalista, amigável e sofisticada, diferenciada pela qualidade dos detalhes e não pela quantidade de efeitos. Os componentes são arredondados e calmos em repouso, e firmes ao toque.",
     "keyCharacteristics": [
       "Um cartão-herói por tela e cartões de apoio abaixo, com a mesma escala de peso.",
       "Verde nos detalhes, superfície neutra; no escuro, cinzas sem tom de verde.",
@@ -99,7 +99,7 @@
     ],
     "rules": [
       { "name": "The Detail-Green Rule", "body": "O verde fica em ação, foco, item ativo e valores positivos. Superfície grande nunca é verde saturado.", "section": "colors" },
-      { "name": "The Slots-In-Order Rule", "body": "Gráficos com mais de uma série usam os slots 1, 2, 3… sem pular, e texto nunca usa a cor da série.", "section": "colors" },
+      { "name": "The Slots-In-Order Rule", "body": "Gráficos com mais de uma série usam os slots 1, 2, 3… sem pular (o gráfico circular tem a ordem dele), e texto nunca usa a cor da série.", "section": "colors" },
       { "name": "The One-Color Categories Rule", "body": "Categorias não têm cor própria; barras numa cor só, com o nome dizendo qual é qual.", "section": "colors" },
       { "name": "The Tabular Rule", "body": "Números em listas e tabelas usam tabular-nums; o saldo grande e isolado fica com os algarismos normais.", "section": "typography" },
       { "name": "The Label-Only Caps Rule", "body": "Caixa-alta só no estilo label, nunca em frases nem em botões.", "section": "typography" },
@@ -115,8 +115,8 @@
     ],
     "donts": [
       "Don't usar gradiente (exceto no símbolo do logotipo), glassmorphism ou sombra forte.",
-      "Don't pintar despesa de vermelho; vermelho é só para estouro, erro e saldo negativo.",
-      "Don't usar rosca colorida por categoria nem dar cor fixa a uma categoria.",
+      "Don't pintar despesa de vermelho; vermelho é só para estouro, erro, saldo negativo e investimento que rendeu negativo.",
+      "Don't usar rosca colorida por categoria nem dar cor fixa a uma categoria. Gráfico circular só na composição dos investimentos.",
       "Don't usar verde saturado em superfície grande nem o Verde Vivo Noturno como texto no tema claro.",
       "Don't comunicar estado só pela cor: sempre ícone e texto, sinal em receita e despesa.",
       "Don't dar à interface cara de painel administrativo ou de planilha, nem encher o cartão de elementos competindo.",

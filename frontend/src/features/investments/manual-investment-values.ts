@@ -1,4 +1,5 @@
 import type {
+  ContractedRate,
   ManualInvestmentChanges,
   ManualInvestmentInput,
   ManualInvestmentType,
@@ -8,6 +9,14 @@ import { editAmountField } from '@/lib/hidden-amount';
 import { digitsToCents } from '@/lib/money-digits';
 
 import { investmentTypeInfo } from './investment-labels';
+import {
+  isSameRate,
+  NO_RATE,
+  rateErrorOf,
+  type RateFormValues,
+  rateFormValuesOf,
+  toContractedRate,
+} from './manual-rate';
 
 /** Passados tantos dias sem atualizar, a posição manual é chamada de "Desatualizada". */
 export const STALE_AFTER_DAYS = 30;
@@ -53,12 +62,16 @@ export function describeManualUpdate(
   };
 }
 
-export interface ManualInvestmentFormValues {
+export interface ManualInvestmentFormValues extends RateFormValues {
   readonly name: string;
   readonly institutionName: string;
   readonly type: ManualInvestmentType;
   /** Só os dígitos do campo de valor ("250000" é R$ 2.500,00); vazio é "sem valor". */
   readonly digits: string;
+  /** Os dígitos do valor aplicado; vazio é "não informado". */
+  readonly appliedDigits: string;
+  /** AAAA-MM-DD; vazio é "sem vencimento". */
+  readonly dueDate: string;
 }
 
 export const EMPTY_FORM_VALUES: ManualInvestmentFormValues = {
@@ -66,23 +79,29 @@ export const EMPTY_FORM_VALUES: ManualInvestmentFormValues = {
   institutionName: '',
   type: DEFAULT_TYPE,
   digits: '',
+  appliedDigits: '',
+  dueDate: '',
+  ...NO_RATE,
 };
 
-export type ManualInvestmentField = 'name' | 'institutionName' | 'balance';
+export type ManualInvestmentField = 'name' | 'institutionName' | 'balance' | 'rate';
 export type ManualInvestmentErrors = Partial<Record<ManualInvestmentField, string>>;
 
 function isManualType(type: string): type is ManualInvestmentType {
   return TYPE_ORDER.some((manualType) => manualType === type);
 }
 
-interface StoredManualInvestment {
+export interface StoredManualInvestment {
   readonly name: string;
   readonly institutionName: string;
   readonly type: string;
   readonly balanceCents: number;
+  readonly appliedCents: number | null;
+  readonly contractedRate: ContractedRate | null;
+  readonly dueDate: string | null;
 }
 
-/** O que o formulário mostra ao editar; com valores ocultos o campo de valor começa vazio. */
+/** O que o formulário mostra ao editar; com valores ocultos os campos em reais começam vazios. */
 export function formValuesOf(
   investment: StoredManualInvestment,
   areValuesHidden: boolean,
@@ -92,6 +111,10 @@ export function formValuesOf(
     institutionName: investment.institutionName,
     type: isManualType(investment.type) ? investment.type : DEFAULT_TYPE,
     digits: editAmountField({ cents: investment.balanceCents, areValuesHidden }).initialDigits,
+    appliedDigits: editAmountField({ cents: investment.appliedCents ?? 0, areValuesHidden })
+      .initialDigits,
+    dueDate: investment.dueDate ?? '',
+    ...rateFormValuesOf(investment.contractedRate),
   };
 }
 
@@ -99,6 +122,8 @@ export function validateEdit(values: ManualInvestmentFormValues): ManualInvestme
   const errors: ManualInvestmentErrors = {};
   if (values.name.trim() === '') errors.name = 'Informe o nome do investimento';
   if (values.institutionName.trim() === '') errors.institutionName = 'Informe a instituição';
+  const rateError = rateErrorOf(values);
+  if (rateError) errors.rate = rateError;
   return errors;
 }
 
@@ -108,18 +133,27 @@ export function validateCreate(values: ManualInvestmentFormValues): ManualInvest
   return errors;
 }
 
+function toOptionalCents(digits: string): number | null {
+  return digits === '' ? null : digitsToCents(digits);
+}
+
 export function toCreateInput(values: ManualInvestmentFormValues): ManualInvestmentInput {
   return {
     name: values.name.trim(),
     institutionName: values.institutionName.trim(),
     type: values.type,
     balanceCents: digitsToCents(values.digits),
+    appliedCents: toOptionalCents(values.appliedDigits),
+    contractedRate: toContractedRate(values),
+    dueDate: values.dueDate || null,
   };
 }
 
 /**
  * Só o que mudou. O valor só vai quando o campo foi preenchido: vazio quer dizer "manter", que é
  * o caso de valores ocultos. Assim renomear nunca mexe na data da última atualização.
+ * Já o valor aplicado, a taxa e o vencimento são opcionais: limpar um deles o remove (`null`). Com
+ * valores ocultos o aplicado também abre vazio, então deixá-lo vazio não é uma mudança.
  */
 export function toEditChanges(
   values: ManualInvestmentFormValues,
@@ -128,10 +162,16 @@ export function toEditChanges(
   const name = values.name.trim();
   const institutionName = values.institutionName.trim();
   const hasNewValue = values.digits !== '' && values.digits !== initial.digits;
+  const contractedRate = toContractedRate(values);
   return {
     ...(name !== initial.name ? { name } : {}),
     ...(institutionName !== initial.institutionName ? { institutionName } : {}),
     ...(values.type !== initial.type ? { type: values.type } : {}),
     ...(hasNewValue ? { balanceCents: digitsToCents(values.digits) } : {}),
+    ...(values.appliedDigits !== initial.appliedDigits
+      ? { appliedCents: toOptionalCents(values.appliedDigits) }
+      : {}),
+    ...(isSameRate(contractedRate, toContractedRate(initial)) ? {} : { contractedRate }),
+    ...(values.dueDate !== initial.dueDate ? { dueDate: values.dueDate || null } : {}),
   };
 }

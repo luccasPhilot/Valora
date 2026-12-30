@@ -6,6 +6,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { HideValuesProvider } from '@/components/hide-values-provider';
 
+import {
+  NO_MARKET_RATES,
+  NO_PORTFOLIO_RETURNS,
+  NO_POSITION_RETURNS,
+} from '../../../test/helpers/investments';
 import { netWorthRoute } from '../../../test/helpers/net-worth';
 import { errorResponse, type RouteHandler, stubRoutes } from '../../../test/helpers/stub-routes';
 import { Component as InvestmentsPage } from './investments-page';
@@ -32,17 +37,20 @@ const FIXED_INCOME = {
       institutionName: 'Inter',
       source: 'open_finance',
       balanceUpdatedOn: null,
+      ...NO_POSITION_RETURNS,
     },
   ],
 };
 
 const HELD_OVERVIEW = {
-  totals: { totalCents: 500000, positionsCount: 1, closedCount: 0 },
+  totals: { totalCents: 500000, positionsCount: 1, closedCount: 0, ...NO_PORTFOLIO_RETURNS },
+  marketRates: NO_MARKET_RATES,
   groups: [FIXED_INCOME],
   heldConnections: [HELD_INTER],
 };
 const REDEEMED_OVERVIEW = {
-  totals: { totalCents: 0, positionsCount: 0, closedCount: 1 },
+  totals: { totalCents: 0, positionsCount: 0, closedCount: 1, ...NO_PORTFOLIO_RETURNS },
+  marketRates: NO_MARKET_RATES,
   groups: [],
   heldConnections: [],
 };

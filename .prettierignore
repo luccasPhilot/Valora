@@ -3,6 +3,9 @@
 openspec/
 .claude/
 
+# Arquivos locais da ferramenta Impeccable, fora do git
+frontend/.impeccable/
+
 node_modules
 dist
 coverage

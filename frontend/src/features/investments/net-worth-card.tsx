@@ -26,15 +26,22 @@ import {
 
 const NET_WORTH_REPORT_PATH = '/relatorios/patrimonio';
 
+/** Do tamanho do cartão pronto, para o resto da tela não descer quando o patrimônio chega. */
 function NetWorthSkeleton() {
   return (
-    <div role="status" aria-label="Carregando patrimônio" className="grid gap-6 xl:grid-cols-12">
-      <div className="space-y-3 xl:col-span-5">
-        <Skeleton className="h-12 w-3/4" />
-        <Skeleton className="h-5 w-1/2" />
-        <Skeleton className="h-32 w-full" />
+    <div role="status" aria-label="Carregando patrimônio" className="space-y-5">
+      <div className="grid gap-6 xl:grid-cols-12">
+        <div className="space-y-3 xl:col-span-5">
+          <Skeleton className="h-11 w-3/4 lg:h-14" />
+          <Skeleton className="h-5 w-1/2" />
+          <Skeleton className="h-36 w-full" />
+        </div>
+        <div className="space-y-3 xl:col-span-7">
+          <Skeleton className="h-20.5 w-full sm:max-w-xs" />
+          <Skeleton className="h-55 w-full lg:h-67" />
+        </div>
       </div>
-      <Skeleton className="h-52 w-full xl:col-span-7 xl:h-64" />
+      <Skeleton className="h-8 w-full md:h-4" />
     </div>
   );
 }

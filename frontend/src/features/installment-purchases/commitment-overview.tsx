@@ -45,7 +45,7 @@ export function CommitmentOverview({ summary }: { summary: InstallmentSummary })
                 key={card.id}
                 title={cardLabel(card)}
                 value={<Money cents={card.remainingCents} />}
-                share={
+                valueNote={
                   card.limitPercent === null
                     ? undefined
                     : `${formatPercent(card.limitPercent / PERCENT_TO_RATIO)} do limite`

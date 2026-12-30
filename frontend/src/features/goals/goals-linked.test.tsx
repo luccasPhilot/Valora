@@ -7,6 +7,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { HideValuesButton } from '@/components/hide-values-button';
 import { HideValuesProvider } from '@/components/hide-values-provider';
 
+import {
+  NO_MARKET_RATES,
+  NO_PORTFOLIO_RETURNS,
+  NO_POSITION_RETURNS,
+} from '../../../test/helpers/investments';
 import { errorResponse, stubRoutes } from '../../../test/helpers/stub-routes';
 import { ARCHIVED_LINK_LABEL } from './goal-linked-items';
 import { Component as GoalsPage } from './goals-page';
@@ -122,7 +127,13 @@ const ACCOUNTS = {
 
 function investments(items: unknown[] = [investmentItem()]) {
   return {
-    totals: { totalCents: 1_000_000, positionsCount: items.length, closedCount: 0 },
+    totals: {
+      totalCents: 1_000_000,
+      positionsCount: items.length,
+      closedCount: 0,
+      ...NO_PORTFOLIO_RETURNS,
+    },
+    marketRates: NO_MARKET_RATES,
     groups: [{ type: 'FIXED_INCOME', totalCents: 1_000_000, percent: 100, items }],
     heldConnections: [],
   };
@@ -138,6 +149,7 @@ function investmentItem(overrides: Record<string, unknown> = {}) {
     institutionName: 'Banco Azul',
     source: 'open_finance',
     balanceUpdatedOn: null,
+    ...NO_POSITION_RETURNS,
     ...overrides,
   };
 }

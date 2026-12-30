@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 
 import {
   Dialog,
@@ -29,6 +29,8 @@ interface FormPanelProps {
   focusOnOpenSelector?: string;
   /** Ao abrir, o foco vai para o próprio painel: no iOS, um `<select>` focado abre o seletor sozinho. */
   shouldFocusPanelOnOpen?: boolean;
+  /** Ao fechar, o foco volta para quem abriu: o painel abre por estado e o Radix, que não o conhece, deixaria o foco no body. */
+  shouldReturnFocusOnClose?: boolean;
   children: ReactNode;
 }
 
@@ -55,18 +57,35 @@ export function FormPanel({
   description,
   focusOnOpenSelector,
   shouldFocusPanelOnOpen = false,
+  shouldReturnFocusOnClose = false,
   children,
 }: FormPanelProps) {
   const isPhone = useMediaQuery(PHONE_QUERY);
   const isTablet = useMediaQuery(TABLET_QUERY);
-  const onOpenAutoFocus = shouldFocusPanelOnOpen
+  const openerRef = useRef<Element | null>(null);
+  const focusOnOpen = shouldFocusPanelOnOpen
     ? focusPanelOnOpen
     : focusFieldOnOpen(focusOnOpenSelector);
+
+  function handleOpenAutoFocus(event: Event) {
+    // O foco ainda está em quem abriu o painel; só depois deste evento ele entra no painel.
+    openerRef.current = document.activeElement;
+    focusOnOpen?.(event);
+  }
+
+  function handleCloseAutoFocus(event: Event) {
+    if (!shouldReturnFocusOnClose || !(openerRef.current instanceof HTMLElement)) return;
+    event.preventDefault();
+    openerRef.current.focus({ preventScroll: true });
+  }
 
   if (!isTablet) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent onOpenAutoFocus={onOpenAutoFocus}>
+        <DialogContent
+          onOpenAutoFocus={handleOpenAutoFocus}
+          onCloseAutoFocus={handleCloseAutoFocus}
+        >
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             {description ? <DialogDescription>{description}</DialogDescription> : null}
@@ -79,7 +98,8 @@ export function FormPanel({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
-        onOpenAutoFocus={onOpenAutoFocus}
+        onOpenAutoFocus={handleOpenAutoFocus}
+        onCloseAutoFocus={handleCloseAutoFocus}
         side={isPhone ? 'bottom' : 'right'}
         className={
           isPhone

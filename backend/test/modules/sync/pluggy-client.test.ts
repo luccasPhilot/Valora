@@ -11,6 +11,7 @@ import {
   type PluggyItemFixture,
   type PluggyTransactionFixture,
 } from '../../helpers/fake-pluggy-sdk.js';
+import { PLUGGY_INVESTMENT_SAMPLES } from '../../helpers/pluggy-investment-samples.js';
 
 const WHOLE_YEAR = { from: '2025-01-01', to: '2026-12-31' };
 
@@ -217,6 +218,50 @@ describe('PluggyClient.listInvestments', () => {
     const investments = await client.listInvestments('item-3');
     // Assert
     expect(investments).toHaveLength(fixtureAt(fixtures, 2).investments.length);
+  });
+
+  async function syncedInvestmentFrom(raw: Readonly<Record<string, unknown>>) {
+    const fixtures = loadPluggyFixtures();
+    fixtureAt(fixtures, 0).investments = [
+      { id: 'inv-1', itemId: 'item-1', name: 'CDB', type: 'FIXED_INCOME', balance: 9900, ...raw },
+    ];
+    const [investment] = await buildClient(fixtures).listInvestments('item-1');
+    return investment;
+  }
+
+  it.each(Object.entries(PLUGGY_INVESTMENT_SAMPLES))(
+    'should_read_the_return_fields_and_keep_the_position_when_pluggy_sends_%s',
+    async (_name, { raw, expected }) => {
+      // Arrange / Act
+      const investment = await syncedInvestmentFrom(raw);
+      // Assert
+      expect(investment).toMatchObject({ ...expected, balanceCents: 990000 });
+    },
+  );
+
+  it('should_read_the_dates_when_the_sdk_sends_them_as_date_objects', async () => {
+    // Arrange
+    const raw = {
+      purchaseDate: new Date('2026-02-20T03:00:00.000Z'),
+      dueDate: new Date('2029-03-15T00:00:00.000Z'),
+    };
+    // Act
+    const investment = await syncedInvestmentFrom(raw);
+    // Assert
+    expect(investment).toMatchObject({ purchaseDate: '2026-02-20', dueDate: '2029-03-15' });
+  });
+
+  it.each([
+    ['a_price', 1.12, 1.12],
+    ['a_share_price_with_eight_decimals', 3.14159265, 3.14159265],
+    ['a_text', 'R$ 1,12', null],
+    ['a_price_that_does_not_fit_the_column', 1e12, null],
+    ['nothing', undefined, null],
+  ])('should_read_the_unit_price_when_pluggy_sends_%s', async (_name, value, unitPrice) => {
+    // Arrange / Act
+    const investment = await syncedInvestmentFrom({ value });
+    // Assert
+    expect(investment?.unitPrice).toBe(unitPrice);
   });
 });
 

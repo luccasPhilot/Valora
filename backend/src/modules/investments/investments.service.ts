@@ -1,6 +1,8 @@
 import { todayInSaoPaulo } from '../../shared/dates.js';
 import { ConflictError, NotFoundError, OpenFinanceReadOnlyError } from '../../shared/errors.js';
+import type { MarketIndicesService } from '../market-indices/market-indices.service.js';
 import { groupInvestments, type InvestmentOverview } from './investment-groups.js';
+import { type InvestmentOverviewWithReturns, withReturns } from './investment-returns.js';
 import type {
   HeldConnection,
   InvestmentsRepository,
@@ -10,10 +12,11 @@ import type {
 
 export interface InvestmentsServiceDeps {
   readonly repository: InvestmentsRepository;
+  readonly marketIndices: Pick<MarketIndicesService, 'currentRates'>;
   readonly now: () => Date;
 }
 
-export interface InvestmentsView extends InvestmentOverview {
+export interface InvestmentsView extends InvestmentOverviewWithReturns {
   readonly heldConnections: HeldConnection[];
 }
 
@@ -21,17 +24,19 @@ export class InvestmentsService {
   constructor(private readonly deps: InvestmentsServiceDeps) {}
 
   // Sem paginação: são poucas dezenas de posições no máximo (até 5 conexões, docs/03-arquitetura.md).
+  // Sem as taxas: o patrimônio usa isto e não depende dos índices do Banco Central.
   async overview(): Promise<InvestmentOverview> {
     return groupInvestments(await this.deps.repository.findActivePositions());
   }
 
-  /** O que a tela Investimentos mostra: as posições e os bancos com valores mantidos. */
+  /** O que a tela Investimentos mostra: as posições, quanto rendem e os bancos com valores mantidos. */
   async view(): Promise<InvestmentsView> {
-    const [overview, heldConnections] = await Promise.all([
+    const [overview, heldConnections, rates] = await Promise.all([
       this.overview(),
       this.deps.repository.findHeldConnections(),
+      this.deps.marketIndices.currentRates(),
     ]);
-    return { ...overview, heldConnections };
+    return { ...withReturns(overview, { rates, today: this.today() }), heldConnections };
   }
 
   /** O usuário diz que resgatou tudo do banco. Só muda o registro do Valora. */

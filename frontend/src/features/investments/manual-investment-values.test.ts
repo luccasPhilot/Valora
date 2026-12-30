@@ -16,6 +16,15 @@ const FUND = {
   institutionName: 'INCO',
   type: 'MUTUAL_FUND',
   balanceCents: 2_500_000,
+  appliedCents: null,
+  contractedRate: null,
+  dueDate: null,
+};
+const OFFER = {
+  ...FUND,
+  appliedCents: 2_400_000,
+  contractedRate: { indexer: 'CDI', indexerPercent: 110, fixedAnnualPercent: null },
+  dueDate: '2028-03-15',
 };
 
 describe('describeManualUpdate', () => {
@@ -83,12 +92,20 @@ describe('validateEdit', () => {
     // Act & Assert
     expect(validateEdit(values)).toEqual({});
   });
+
+  it('should_point_to_the_rate_when_its_percent_is_missing', () => {
+    // Arrange
+    const values = { ...formValuesOf(FUND, false), rateKind: 'cdi_percent' } as const;
+    // Act & Assert
+    expect(validateEdit(values)).toEqual({ rate: 'Informe o percentual da taxa' });
+  });
 });
 
 describe('toCreateInput', () => {
   it('should_trim_the_texts_and_convert_the_digits_to_cents_when_creating', () => {
     // Arrange
     const values = {
+      ...EMPTY_FORM_VALUES,
       name: ' Binance ',
       institutionName: ' Binance',
       type: 'CRYPTO',
@@ -102,6 +119,106 @@ describe('toCreateInput', () => {
       institutionName: 'Binance',
       type: 'CRYPTO',
       balanceCents: 1_250_000,
+      appliedCents: null,
+      contractedRate: null,
+      dueDate: null,
+    });
+  });
+
+  it('should_send_the_applied_value_the_rate_and_the_due_date_when_they_are_filled', () => {
+    // Arrange
+    const values = {
+      ...EMPTY_FORM_VALUES,
+      digits: '2500000',
+      appliedDigits: '2400000',
+      rateKind: 'cdi_plus',
+      ratePercent: '5',
+      dueDate: '2028-03-15',
+    } as const;
+    // Act
+    const input = toCreateInput(values);
+    // Assert
+    expect(input).toMatchObject({
+      appliedCents: 2_400_000,
+      contractedRate: { indexer: 'CDI', indexerPercent: 100, fixedAnnualPercent: 5 },
+      dueDate: '2028-03-15',
+    });
+  });
+});
+
+describe('toEditChanges — valor aplicado, taxa e vencimento', () => {
+  it('should_send_nothing_when_the_saved_fields_are_only_opened', () => {
+    // Arrange
+    const initial = formValuesOf(OFFER, false);
+    // Act & Assert
+    expect(toEditChanges(initial, initial)).toEqual({});
+  });
+
+  it('should_remove_the_applied_value_when_the_field_is_cleared', () => {
+    // Arrange
+    const initial = formValuesOf(OFFER, false);
+    // Act
+    const changes = toEditChanges({ ...initial, appliedDigits: '' }, initial);
+    // Assert
+    expect(changes).toEqual({ appliedCents: null });
+  });
+
+  it('should_remove_the_whole_rate_when_sem_taxa_is_chosen', () => {
+    // Arrange
+    const initial = formValuesOf(OFFER, false);
+    // Act
+    const changes = toEditChanges({ ...initial, rateKind: 'none' }, initial);
+    // Assert
+    expect(changes).toEqual({ contractedRate: null });
+  });
+
+  it('should_remove_the_due_date_when_the_field_is_cleared', () => {
+    // Arrange
+    const initial = formValuesOf(OFFER, false);
+    // Act
+    const changes = toEditChanges({ ...initial, dueDate: '' }, initial);
+    // Assert
+    expect(changes).toEqual({ dueDate: null });
+  });
+
+  it('should_send_nothing_when_the_same_rate_is_typed_in_another_way', () => {
+    // Arrange
+    const initial = formValuesOf(OFFER, false);
+    // Act
+    const changes = toEditChanges({ ...initial, ratePercent: '110.00' }, initial);
+    // Assert
+    expect(changes).toEqual({});
+  });
+
+  it('should_send_nothing_when_a_rate_is_typed_and_then_sem_taxa_is_chosen_back', () => {
+    // Arrange
+    const initial = formValuesOf(FUND, false);
+    // Act
+    const changes = toEditChanges({ ...initial, ratePercent: '5' }, initial);
+    // Assert
+    expect(changes).toEqual({});
+  });
+
+  it('should_keep_the_applied_value_when_values_are_hidden_and_the_field_stays_empty', () => {
+    // Arrange
+    const initial = formValuesOf(OFFER, true);
+    // Act
+    const changes = toEditChanges({ ...initial, name: 'INCO Renda' }, initial);
+    // Assert
+    expect({ shown: initial.appliedDigits, changes }).toEqual({
+      shown: '',
+      changes: { name: 'INCO Renda' },
+    });
+  });
+
+  it('should_show_the_rate_and_the_due_date_when_values_are_hidden', () => {
+    // Arrange & Act
+    const values = formValuesOf(OFFER, true);
+    // Assert
+    expect(values).toMatchObject({
+      rateKind: 'cdi_percent',
+      ratePercent: '110',
+      dueDate: '2028-03-15',
     });
   });
 });

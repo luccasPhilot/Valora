@@ -127,7 +127,7 @@ components:
 
 **Creative North Star: "O Extrato Sereno"**
 
-O Valora se comporta como um extrato bancário bem diagramado: o número que responde à pergunta vem primeiro, grande e em Montserrat Alternates, e todo o resto fica em segundo plano. O fundo é neutro (off-white no claro, quase preto sem tom de verde no escuro) e o verde aparece só onde ajuda a decidir: ação, foco, item ativo e valores positivos. Vermelho é reservado para estouro, erro e saldo negativo.
+O Valora se comporta como um extrato bancário bem diagramado: o número que responde à pergunta vem primeiro, grande e em Montserrat Alternates, e todo o resto fica em segundo plano. O fundo é neutro (off-white no claro, quase preto sem tom de verde no escuro) e o verde aparece só onde ajuda a decidir: ação, foco, item ativo e valores positivos. Vermelho é reservado para estouro, erro, saldo negativo e investimento que rendeu negativo.
 
 A linha é **Clean Fintech + Organic Green**: minimalista, amigável e sofisticada, diferenciada pela qualidade dos detalhes (alinhamento, espaçamento, números bem formatados) e não pela quantidade de efeitos. Os componentes são arredondados e calmos em repouso, e firmes ao toque: o feedback vem do gesto, não de decoração.
 
@@ -160,14 +160,14 @@ Fundo neutro, verde vivo nos detalhes, vermelho só para atenção real. Os toke
 - **Borda** (#E3E8E4 claro, #27272B escuro): divisórias decorativas. Borda de campo é mais forte (#848F88 / #6B6B73), para passar de 3:1.
 
 ### Status e gráficos
-- **Vermelho Atenção** (#B4372E claro, #E5776C escuro): erro, orçamento estourado, saldo negativo.
+- **Vermelho Atenção** (#B4372E claro, #E5776C escuro): erro, orçamento estourado, saldo negativo, investimento que rendeu negativo.
 - **Âmbar de Aviso** (#8A5A00 sobre #FBF1DC): atenção e possível duplicata.
 - **Paleta de gráficos:** oito slots em ordem fixa (verde, rosa, oliva, azul, âmbar, lavanda, terracota, turquesa) mais um cinza para "Outros". Valores do tema claro no frontmatter; o escuro tem pares próprios no `docs/06-design-system.md`.
 
 ### Named Rules
 **The Detail-Green Rule.** O verde fica em ação, foco, item ativo e valores positivos. Superfície grande nunca é verde saturado; o único tom verde de fundo é a Menta clara do cartão-herói.
 
-**The Slots-In-Order Rule.** Gráficos com mais de uma série usam os slots 1, 2, 3… sem pular. Ninguém escolhe cor no olho, e texto nunca usa a cor da série.
+**The Slots-In-Order Rule.** Gráficos com mais de uma série usam os slots 1, 2, 3… sem pular; o gráfico circular tem a ordem dele, no `docs/06-design-system.md`. Ninguém escolhe cor no olho, e texto nunca usa a cor da série.
 
 **The One-Color Categories Rule.** Categorias não têm cor própria. Gastos por categoria são barras numa cor só (`primary`), com o nome dizendo qual é qual.
 
@@ -261,8 +261,8 @@ Carregando é sempre um skeleton no formato do conteúdo, nunca spinner. No clar
 
 ### Don't:
 - **Don't** usar gradiente (exceto no símbolo do logotipo), glassmorphism ou sombra forte.
-- **Don't** pintar despesa de vermelho; vermelho é só para estouro, erro e saldo negativo.
-- **Don't** usar rosca colorida por categoria nem dar cor fixa a uma categoria.
+- **Don't** pintar despesa de vermelho; vermelho é só para estouro, erro, saldo negativo e investimento que rendeu negativo.
+- **Don't** usar rosca colorida por categoria nem dar cor fixa a uma categoria. Gráfico circular só na composição dos investimentos.
 - **Don't** usar verde saturado em superfície grande nem o Verde Vivo Noturno como texto no tema claro.
 - **Don't** comunicar estado só pela cor: sempre ícone e texto, sinal em receita e despesa.
 - **Don't** dar à interface cara de painel administrativo ou de planilha, nem encher o cartão de elementos competindo.

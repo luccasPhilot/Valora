@@ -47,6 +47,9 @@ import { InstallmentPurchasesService } from './modules/installment-purchases/ins
 import { InvestmentsRepository } from './modules/investments/investments.repository.js';
 import { investmentsRoutes } from './modules/investments/investments.routes.js';
 import { InvestmentsService } from './modules/investments/investments.service.js';
+import { BcbClient } from './modules/market-indices/bcb-client.js';
+import { MarketIndicesRepository } from './modules/market-indices/market-indices.repository.js';
+import { MarketIndicesService } from './modules/market-indices/market-indices.service.js';
 import { NetWorthRepository } from './modules/net-worth/net-worth.repository.js';
 import { netWorthRoutes } from './modules/net-worth/net-worth.routes.js';
 import { NetWorthService } from './modules/net-worth/net-worth.service.js';
@@ -81,6 +84,8 @@ export interface AppDependencies {
   readonly config: Config;
   readonly database: Database;
   readonly pluggySdk: PluggySdk;
+  /** Busca os índices no Banco Central; os testes passam um falso e nunca chamam a API real. */
+  readonly fetch: typeof globalThis.fetch;
   readonly logStream?: DestinationStream;
   /** Relógio da sincronização; os testes fixam a data das fixtures. */
   readonly now?: () => Date;
@@ -140,8 +145,15 @@ function registerModules(
     deps.config.pluggyItemIds,
     alerts.connectionAlertRefresher,
   );
+  const marketIndicesService = new MarketIndicesService({
+    client: new BcbClient({ fetch: deps.fetch }),
+    repository: new MarketIndicesRepository(database.db),
+    logger: app.log,
+    now,
+  });
   const investmentsService = new InvestmentsService({
     repository: new InvestmentsRepository(database.db),
+    marketIndices: marketIndicesService,
     now,
   });
   const syncService = createSyncService({
@@ -150,6 +162,7 @@ function registerModules(
     pluggySdk: deps.pluggySdk,
     alerts: alerts.evaluator,
     manualInvestments: investmentsService,
+    marketIndices: marketIndicesService,
     reviewInboxNotifier: push.pushNotifier,
     logger: app.log,
     now,

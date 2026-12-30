@@ -57,12 +57,41 @@ export const pluggyTransactionSchema = z.object({
     .nullish(),
 });
 
+// A rentabilidade é um complemento da posição: um campo em formato inesperado vira nulo em vez de
+// recusar o investimento e, com ele, o banco inteiro.
+const MAX_AMOUNT_IN_REAIS = Number.MAX_SAFE_INTEGER / 100;
+// `numeric(20,8)`, a coluna do preço unitário, tem 12 casas antes da vírgula.
+const UNIT_PRICE_LIMIT = 1e12;
+const optionalNumber = z.number().nullish().catch(null);
+const optionalAmount = z
+  .number()
+  .min(-MAX_AMOUNT_IN_REAIS)
+  .max(MAX_AMOUNT_IN_REAIS)
+  .nullish()
+  .catch(null);
+const optionalText = z.string().nullish().catch(null);
+const optionalDate = z.coerce.date().nullish().catch(null);
+
 export const pluggyInvestmentSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
   type: z.string().min(1),
   subtype: z.string().min(1).nullish(),
   balance: z.number(),
+  amountOriginal: optionalAmount,
+  amount: optionalAmount,
+  // `taxes` é o IR e `taxes2`, o IOF.
+  taxes: optionalAmount,
+  taxes2: optionalAmount,
+  value: z.number().nonnegative().lt(UNIT_PRICE_LIMIT).nullish().catch(null),
+  rate: optionalNumber,
+  rateType: optionalText,
+  fixedAnnualRate: optionalNumber,
+  lastTwelveMonthsRate: optionalNumber,
+  purchaseDate: optionalDate,
+  dueDate: optionalDate,
+  issuer: optionalText,
+  couponPayment: z.object({ hasCoupon: z.boolean().nullish() }).nullish().catch(null),
 });
 
 export const pluggyCreditCardBillSchema = z.object({

@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { ringColors } from '@/features/investments/composition';
+
+import { colorBlindDistance, normalVisionDistance } from './helpers/color-distance';
+
 type ThemeName = 'light' | 'dark';
 
 interface ContrastPair {
@@ -75,6 +79,7 @@ const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { foreground: 'secondary-foreground', background: 'secondary', minimumRatio: TEXT_MINIMUM_RATIO },
   { foreground: 'accent-foreground', background: 'accent', minimumRatio: TEXT_MINIMUM_RATIO },
   { foreground: 'destructive', background: 'card', minimumRatio: TEXT_MINIMUM_RATIO },
+  { foreground: 'destructive', background: 'secondary', minimumRatio: TEXT_MINIMUM_RATIO },
   {
     foreground: 'destructive-foreground',
     background: 'destructive',
@@ -112,6 +117,39 @@ describe.each(THEME_NAMES)('Design tokens contrast (%s theme)', (theme) => {
       expect(ratio).toBeGreaterThanOrEqual(minimumRatio);
     },
   );
+});
+
+const COLOR_BLIND_MINIMUM_DISTANCE = 8;
+const NORMAL_VISION_MINIMUM_DISTANCE = 15;
+const RING_SIZES = [2, 3, 4, 5, 6, 7, 8, 9];
+
+/** As cores de um gráfico circular, em hex, com a primeira repetida no fim: a volta se fecha. */
+function closedRing(theme: ThemeName, sliceCount: number): string[] {
+  const colors = ringColors(sliceCount).map((variable) =>
+    getToken(theme, variable.replace('var(--', '').replace(')', '')),
+  );
+  return [...colors, ...colors.slice(0, 1)];
+}
+
+function smallestStep(
+  colors: readonly string[],
+  distanceBetween: (first: string, second: string) => number,
+): number {
+  const steps = colors.slice(1).map((color, index) => distanceBetween(colors[index] ?? '', color));
+  return Math.min(...steps);
+}
+
+describe.each(THEME_NAMES)('Circular chart neighbors (%s theme)', (theme) => {
+  it.each(RING_SIZES)('should_tell_every_touching_pair_apart_when_there_are_%i_slices', (count) => {
+    // Arrange
+    const ring = closedRing(theme, count);
+    // Act
+    const colorBlindStep = smallestStep(ring, colorBlindDistance);
+    const normalStep = smallestStep(ring, normalVisionDistance);
+    // Assert
+    expect(colorBlindStep).toBeGreaterThanOrEqual(COLOR_BLIND_MINIMUM_DISTANCE);
+    expect(normalStep).toBeGreaterThanOrEqual(NORMAL_VISION_MINIMUM_DISTANCE);
+  });
 });
 
 describe('Design tokens palette', () => {

@@ -18,6 +18,7 @@ import type {
   SyncTrigger,
 } from '../../src/modules/sync/sync-runs.repository.js';
 import type { Config } from '../../src/shared/config.js';
+import { FakeBcb } from '../helpers/fake-bcb.js';
 import {
   FakePluggySdk,
   fixturesRecordedAt,
@@ -35,6 +36,7 @@ export interface SyncHarness {
   readonly app: FastifyInstance;
   readonly syncService: SyncService;
   readonly sdk: FakePluggySdk;
+  readonly bcb: FakeBcb;
   readonly fixtures: PluggyItemFixture[];
   readonly database: Database;
   readonly logLines: LogLine[];
@@ -49,11 +51,12 @@ export interface HarnessOptions {
   readonly pushSender?: PushSender;
 }
 
-/** App com banco real (Testcontainers) e Pluggy falso servido pelas fixtures. */
+/** App com banco real (Testcontainers), Pluggy falso servido pelas fixtures e Banco Central falso. */
 export function buildSyncHarness(options: HarnessOptions = {}): SyncHarness {
   const database = options.database ?? connectTestDatabase();
   const fixtures = options.fixtures ?? loadPluggyFixtures();
   const sdk = new FakePluggySdk(fixtures);
+  const bcb = new FakeBcb();
   const clock = { now: fixturesRecordedAt(fixtures) };
   const config = options.config ?? TEST_CONFIG;
   const testApp = buildTestApp(database, {
@@ -61,8 +64,9 @@ export function buildSyncHarness(options: HarnessOptions = {}): SyncHarness {
     now: () => clock.now,
     config,
     pushSender: options.pushSender,
+    bcb,
   });
-  return { ...testApp, sdk, fixtures, database, clock };
+  return { ...testApp, sdk, bcb, fixtures, database, clock };
 }
 
 /** Começa uma execução sem esperar o fim. O objeto evita que o `await` espere o `finished` junto. */

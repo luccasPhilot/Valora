@@ -6,6 +6,11 @@ import {
   connectionIsActive,
   investmentIsOfActiveConnection,
 } from '../connections/active-connection.js';
+import {
+  type ContractedRate,
+  type ContractedRateColumns,
+  toContractedRate,
+} from './contracted-rate.js';
 import { type InvestmentPosition, investmentSourceSchema } from './investment-groups.js';
 import { investmentInstitutionName } from './investment-institution.js';
 
@@ -14,6 +19,10 @@ export interface ManualInvestmentFields {
   readonly institutionName: string;
   readonly type: string;
   readonly balanceCents: number;
+  // Opcionais: nulo é "não informado", e na edição tira o que estava salvo.
+  readonly appliedCents?: number | null;
+  readonly contractedRate?: ContractedRate | null;
+  readonly dueDate?: string | null;
 }
 
 export interface InvestmentRecord {
@@ -21,10 +30,12 @@ export interface InvestmentRecord {
   readonly source: 'open_finance' | 'manual';
 }
 
-export interface ManualInvestmentRecord extends ManualInvestmentFields {
+export interface ManualInvestmentRecord extends Required<ManualInvestmentFields> {
   readonly id: string;
   readonly balanceUpdatedOn: string | null;
 }
+
+type ManualPositionValue = Pick<ManualInvestmentRecord, 'id' | 'balanceCents' | 'appliedCents'>;
 
 /** Banco que deixou de mandar investimentos com saldo; os valores são os de `valuesDate`. */
 export interface HeldConnection {
@@ -41,7 +52,41 @@ const manualInvestmentColumns = {
   type: investments.type,
   balanceCents: investments.balanceCents,
   balanceUpdatedOn: investments.balanceUpdatedOn,
+  appliedCents: investments.appliedCents,
+  indexer: investments.indexer,
+  indexerPercent: investments.indexerPercent,
+  fixedAnnualPercent: investments.fixedAnnualPercent,
+  dueDate: investments.dueDate,
 };
+
+const NO_RATE: ContractedRateColumns = {
+  indexer: null,
+  indexerPercent: null,
+  fixedAnnualPercent: null,
+};
+
+// Com o valor aplicado, a foto de uma posição resgatada pareceria uma perda de 100%.
+const REDEEMED_SNAPSHOT = { balanceCents: 0, appliedCents: null, grossCents: 0, unitPrice: null };
+
+function withContractedRate<Row extends ContractedRateColumns>({
+  indexer,
+  indexerPercent,
+  fixedAnnualPercent,
+  ...row
+}: Row) {
+  return {
+    ...row,
+    contractedRate: toContractedRate({ indexer, indexerPercent, fixedAnnualPercent }),
+  };
+}
+
+// A taxa é trocada inteira: as três colunas vão juntas, ou nenhuma muda.
+function toManualColumns<Fields extends Partial<ManualInvestmentFields>>({
+  contractedRate,
+  ...fields
+}: Fields) {
+  return { ...fields, ...(contractedRate === undefined ? {} : (contractedRate ?? NO_RATE)) };
+}
 
 export class InvestmentsRepository {
   constructor(private readonly db: DbExecutor) {}
@@ -58,11 +103,26 @@ export class InvestmentsRepository {
         institutionName: investmentInstitutionName,
         source: investments.source,
         balanceUpdatedOn: investments.balanceUpdatedOn,
+        indexer: investments.indexer,
+        indexerPercent: investments.indexerPercent,
+        fixedAnnualPercent: investments.fixedAnnualPercent,
+        lastTwelveMonthsPercent: investments.lastTwelveMonthsPercent,
+        appliedCents: investments.appliedCents,
+        grossCents: investments.grossCents,
+        incomeTaxCents: investments.incomeTaxCents,
+        iofCents: investments.iofCents,
+        purchaseDate: investments.purchaseDate,
+        dueDate: investments.dueDate,
+        issuerName: investments.issuerName,
+        paysCoupon: investments.paysCoupon,
       })
       .from(investments)
       .leftJoin(connections, eq(connections.id, investments.connectionId))
       .where(investmentIsOfActiveConnection);
-    return rows.map((row) => ({ ...row, source: investmentSourceSchema.parse(row.source) }));
+    return rows.map((row) => ({
+      ...withContractedRate(row),
+      source: investmentSourceSchema.parse(row.source),
+    }));
   }
 
   /** Bancos ativos com valores mantidos e posição com saldo. */
@@ -137,11 +197,11 @@ export class InvestmentsRepository {
     return this.db.transaction(async (tx) => {
       const [created] = await tx
         .insert(investments)
-        .values({ ...fields, source: 'manual', balanceUpdatedOn: today })
+        .values({ ...toManualColumns(fields), source: 'manual', balanceUpdatedOn: today })
         .returning(manualInvestmentColumns);
       if (!created) throw new Error('Insert da posição manual não devolveu a linha criada');
-      await this.upsertSnapshot(tx, created.id, today, created.balanceCents);
-      return created;
+      await this.saveManualSnapshot(tx, created, today);
+      return withContractedRate(created);
     });
   }
 
@@ -158,13 +218,12 @@ export class InvestmentsRepository {
       const valueChange = changes.balanceCents === undefined ? {} : { balanceUpdatedOn: today };
       const [updated] = await tx
         .update(investments)
-        .set({ ...changes, ...valueChange, updatedAt: sql`now()` })
+        .set({ ...toManualColumns(changes), ...valueChange, updatedAt: sql`now()` })
         .where(eq(investments.id, id))
         .returning(manualInvestmentColumns);
-      if (updated && changes.balanceCents !== undefined) {
-        await this.upsertSnapshot(tx, id, today, changes.balanceCents);
-      }
-      return updated ?? null;
+      if (!updated) return null;
+      if (changes.balanceCents !== undefined) await this.saveManualSnapshot(tx, updated, today);
+      return withContractedRate(updated);
     });
   }
 
@@ -173,7 +232,10 @@ export class InvestmentsRepository {
     await this.db.delete(investments).where(eq(investments.id, id));
   }
 
-  /** Foto de `date` de todas as posições manuais, com o saldo atual (inclusive as zeradas). */
+  /**
+   * Foto de `date` de todas as posições manuais, com o saldo atual (inclusive as zeradas, que ficam
+   * sem o valor aplicado). O bruto e o preço unitário só existem nas posições dos bancos.
+   */
   async saveManualSnapshots(date: string): Promise<number> {
     const snapshots = await this.db
       .insert(investmentSnapshots)
@@ -183,13 +245,21 @@ export class InvestmentsRepository {
             investmentId: investments.id,
             date: sql<string>`${date}::date`.as('date'),
             balanceCents: investments.balanceCents,
+            appliedCents: sql<number | null>`
+              case when ${investments.balanceCents} <> 0 then ${investments.appliedCents} end
+            `.as('applied_cents'),
+            grossCents: sql<null>`null::bigint`.as('gross_cents'),
+            unitPrice: sql<null>`null::numeric`.as('unit_price'),
           })
           .from(investments)
           .where(eq(investments.source, 'manual')),
       )
       .onConflictDoUpdate({
         target: [investmentSnapshots.investmentId, investmentSnapshots.date],
-        set: { balanceCents: sql`excluded.balance_cents` },
+        set: {
+          balanceCents: sql`excluded.balance_cents`,
+          appliedCents: sql`excluded.applied_cents`,
+        },
       })
       .returning({ investmentId: investmentSnapshots.investmentId });
     return snapshots.length;
@@ -203,25 +273,25 @@ export class InvestmentsRepository {
     if (positions.length === 0) return;
     await executor
       .insert(investmentSnapshots)
-      .values(positions.map(({ id }) => ({ investmentId: id, date, balanceCents: 0 })))
+      .values(positions.map(({ id }) => ({ investmentId: id, date, ...REDEEMED_SNAPSHOT })))
       .onConflictDoUpdate({
         target: [investmentSnapshots.investmentId, investmentSnapshots.date],
-        set: { balanceCents: 0 },
+        set: REDEEMED_SNAPSHOT,
       });
   }
 
-  private async upsertSnapshot(
+  private async saveManualSnapshot(
     executor: DbExecutor,
-    investmentId: string,
+    { id, balanceCents, appliedCents }: ManualPositionValue,
     date: string,
-    balanceCents: number,
   ): Promise<void> {
+    const values = { balanceCents, appliedCents: balanceCents === 0 ? null : appliedCents };
     await executor
       .insert(investmentSnapshots)
-      .values({ investmentId, date, balanceCents })
+      .values({ investmentId: id, date, ...values })
       .onConflictDoUpdate({
         target: [investmentSnapshots.investmentId, investmentSnapshots.date],
-        set: { balanceCents },
+        set: values,
       });
   }
 }

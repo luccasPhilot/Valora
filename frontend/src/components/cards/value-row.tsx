@@ -5,21 +5,21 @@ interface ValueRowProps {
   title: string;
   /** Contexto do item, pequeno e apagado ("CDB · Nubank"). */
   subtitle?: string;
-  /** Terceira linha, pequena e apagada: um detalhe que não cabe no contexto ("Atualizado em 10/11"). */
+  /** Mais detalhes, pequenos e apagados ("Vence em set. 2029"): quebram a linha, nunca são cortados. */
   detail?: ReactNode;
   /** Selo ao lado do nome ("Manual"); o nome é quem encolhe numa tela estreita. */
   badge?: ReactNode;
   /** O valor, normalmente `<Money />`, em negrito. */
   value: ReactNode;
-  /** A fatia do total, pequena e apagada. */
-  share?: ReactNode;
+  /** Embaixo do valor, pequeno e apagado: a fatia do total ("12% do limite") ou quanto rendeu. */
+  valueNote?: ReactNode;
   /** Com ele, a linha inteira vira um botão (alvo de toque de 48 px) que abre o item. */
   onSelect?: () => void;
   /** Nome acessível do botão, quando `onSelect` existe ("Editar Fundo INCO"). */
   selectLabel?: string;
 }
 
-function RowContent({ title, subtitle, detail, badge, value, share }: ValueRowProps) {
+function RowContent({ title, subtitle, detail, badge, value, valueNote }: ValueRowProps) {
   return (
     <>
       <span className="min-w-0 flex-1">
@@ -30,19 +30,19 @@ function RowContent({ title, subtitle, detail, badge, value, share }: ValueRowPr
         {subtitle ? (
           <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
         ) : null}
-        {detail ? (
-          <span className="block truncate text-xs text-muted-foreground">{detail}</span>
-        ) : null}
+        {detail ? <span className="block text-xs text-muted-foreground">{detail}</span> : null}
       </span>
       <span className="shrink-0 text-right whitespace-nowrap tabular-nums">
         <span className="block text-sm font-semibold">{value}</span>
-        {share ? <span className="block text-xs text-muted-foreground">{share}</span> : null}
+        {valueNote ? (
+          <span className="block text-xs text-muted-foreground">{valueNote}</span>
+        ) : null}
       </span>
     </>
   );
 }
 
-/** Linha de lista de um cartão: nome e contexto à esquerda, valor e fatia à direita. Sem moldura. */
+/** Linha de lista de um cartão: nome e contexto à esquerda, valor e percentual à direita. Sem moldura. */
 export function ValueRow(props: ValueRowProps) {
   const { onSelect, selectLabel } = props;
   if (!onSelect) {

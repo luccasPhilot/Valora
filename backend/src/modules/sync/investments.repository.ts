@@ -4,6 +4,31 @@ import type { DbExecutor } from '../../db/database.js';
 import { investments, investmentSnapshots } from '../../db/schema.js';
 import type { SyncedInvestment } from './sync.types.js';
 
+/** O que a resposta do banco troca numa posição já gravada. */
+const UPDATED_FROM_BANK = {
+  name: sql`excluded.name`,
+  type: sql`excluded.type`,
+  subtype: sql`excluded.subtype`,
+  balanceCents: sql`excluded.balance_cents`,
+  appliedCents: sql`excluded.applied_cents`,
+  grossCents: sql`excluded.gross_cents`,
+  incomeTaxCents: sql`excluded.income_tax_cents`,
+  iofCents: sql`excluded.iof_cents`,
+  indexer: sql`excluded.indexer`,
+  indexerPercent: sql`excluded.indexer_percent`,
+  fixedAnnualPercent: sql`excluded.fixed_annual_percent`,
+  lastTwelveMonthsPercent: sql`excluded.last_twelve_months_percent`,
+  purchaseDate: sql`excluded.purchase_date`,
+  dueDate: sql`excluded.due_date`,
+  issuerName: sql`excluded.issuer_name`,
+  paysCoupon: sql`excluded.pays_coupon`,
+  raw: sql`excluded.raw`,
+  updatedAt: sql`now()`,
+};
+
+// Com o valor aplicado, a foto de uma posição que sumiu pareceria uma perda de 100%.
+const VANISHED_SNAPSHOT = { balanceCents: 0, grossCents: 0, appliedCents: null, unitPrice: null };
+
 export class InvestmentsRepository {
   constructor(private readonly db: DbExecutor) {}
 
@@ -17,7 +42,14 @@ export class InvestmentsRepository {
     date: string,
   ): Promise<number> {
     const savedRows = await this.upsert(connectionId, syncedInvestments);
-    await this.saveSnapshots(savedRows, date);
+    const unitPrices = new Map(
+      syncedInvestments.map(({ pluggyInvestmentId, unitPrice }) => [pluggyInvestmentId, unitPrice]),
+    );
+    const snapshots = savedRows.map(({ pluggyInvestmentId, ...row }) => ({
+      ...row,
+      unitPrice: unitPrices.get(pluggyInvestmentId ?? '') ?? null,
+    }));
+    await this.saveSnapshots(snapshots, date);
     return savedRows.length;
   }
 
@@ -44,36 +76,35 @@ export class InvestmentsRepository {
     date: string,
   ): Promise<void> {
     const vanishedRows = await this.zeroVanished(connectionId, returnedPluggyIds);
-    await this.saveSnapshots(vanishedRows, date);
+    const snapshots = vanishedRows.map(({ id }) => ({ id, ...VANISHED_SNAPSHOT }));
+    await this.saveSnapshots(snapshots, date);
   }
 
-  private async upsert(
-    connectionId: string,
-    syncedInvestments: readonly SyncedInvestment[],
-  ): Promise<SnapshotRow[]> {
+  private async upsert(connectionId: string, syncedInvestments: readonly SyncedInvestment[]) {
     if (syncedInvestments.length === 0) return [];
     return this.db
       .insert(investments)
-      .values(syncedInvestments.map((investment) => ({ connectionId, ...investment })))
-      .onConflictDoUpdate({
-        target: investments.pluggyInvestmentId,
-        set: {
-          name: sql`excluded.name`,
-          type: sql`excluded.type`,
-          subtype: sql`excluded.subtype`,
-          balanceCents: sql`excluded.balance_cents`,
-          raw: sql`excluded.raw`,
-          updatedAt: sql`now()`,
-        },
-      })
-      .returning({ id: investments.id, balanceCents: investments.balanceCents });
+      .values(
+        syncedInvestments.map(({ unitPrice: _unitPrice, ...columns }) => ({
+          connectionId,
+          ...columns,
+        })),
+      )
+      .onConflictDoUpdate({ target: investments.pluggyInvestmentId, set: UPDATED_FROM_BANK })
+      .returning({
+        id: investments.id,
+        pluggyInvestmentId: investments.pluggyInvestmentId,
+        balanceCents: investments.balanceCents,
+        appliedCents: investments.appliedCents,
+        grossCents: investments.grossCents,
+      });
   }
 
   // Só as posições ainda com saldo: as que já estão em zero não têm o que mudar.
   private async zeroVanished(
     connectionId: string,
     returnedPluggyIds: readonly string[],
-  ): Promise<SnapshotRow[]> {
+  ): Promise<{ readonly id: string }[]> {
     const belongsToConnection = and(
       eq(investments.connectionId, connectionId),
       sql`${investments.balanceCents} <> 0`,
@@ -89,17 +120,22 @@ export class InvestmentsRepository {
               notInArray(investments.pluggyInvestmentId, [...returnedPluggyIds]),
             ),
       )
-      .returning({ id: investments.id, balanceCents: investments.balanceCents });
+      .returning({ id: investments.id });
   }
 
   private async saveSnapshots(rows: readonly SnapshotRow[], date: string): Promise<void> {
     if (rows.length === 0) return;
     await this.db
       .insert(investmentSnapshots)
-      .values(rows.map((row) => ({ investmentId: row.id, date, balanceCents: row.balanceCents })))
+      .values(rows.map(({ id, ...position }) => ({ investmentId: id, date, ...position })))
       .onConflictDoUpdate({
         target: [investmentSnapshots.investmentId, investmentSnapshots.date],
-        set: { balanceCents: sql`excluded.balance_cents` },
+        set: {
+          balanceCents: sql`excluded.balance_cents`,
+          appliedCents: sql`excluded.applied_cents`,
+          grossCents: sql`excluded.gross_cents`,
+          unitPrice: sql`excluded.unit_price`,
+        },
       });
   }
 }
@@ -112,4 +148,7 @@ export interface FundedPosition {
 interface SnapshotRow {
   readonly id: string;
   readonly balanceCents: number;
+  readonly appliedCents: number | null;
+  readonly grossCents: number | null;
+  readonly unitPrice: number | null;
 }
