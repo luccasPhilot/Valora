@@ -1,13 +1,14 @@
 import { and, eq, gte, lt } from 'drizzle-orm';
 
 import type { DbExecutor } from '../../db/database.js';
-import { categories, transactions } from '../../db/schema.js';
+import { accounts, categories, connections, transactions } from '../../db/schema.js';
+import { accountIsOfActiveConnection } from '../connections/active-connection.js';
 import type { ChargeRow } from './detectors/charge-row.js';
 
 export class AlertChargesRepository {
   constructor(private readonly db: DbExecutor) {}
 
-  /** Saídas postadas do Open Finance desde `since` (AAAA-MM-DD), só com as colunas que os detectores usam. */
+  /** Saídas postadas do Open Finance desde `since` (AAAA-MM-DD), sem as de banco arquivado. */
   async findOutflowsSince(since: string): Promise<ChargeRow[]> {
     return this.db
       .select({
@@ -22,8 +23,11 @@ export class AlertChargesRepository {
         installmentTotal: transactions.installmentTotal,
         pluggyCategory: transactions.pluggyCategory,
         categoryKind: categories.kind,
+        categorySeedKey: categories.seedKey,
       })
       .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .leftJoin(connections, eq(connections.id, accounts.connectionId))
       .leftJoin(categories, eq(categories.id, transactions.categoryId))
       .where(
         and(
@@ -31,6 +35,7 @@ export class AlertChargesRepository {
           eq(transactions.status, 'posted'),
           lt(transactions.amountCents, 0),
           gte(transactions.date, since),
+          accountIsOfActiveConnection,
         ),
       );
   }

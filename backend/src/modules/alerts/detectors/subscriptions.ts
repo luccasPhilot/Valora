@@ -1,87 +1,98 @@
 import { daysBetween } from '../../../shared/dates.js';
 import type { AlertSituation } from '../alert-situations.js';
-import { type ChargeRow, groupByKey, isPatternCharge, messageDescription } from './charge-row.js';
+import {
+  type ChargeRow,
+  groupByKey,
+  isPluggyTransfer,
+  isRelevantCharge,
+  messageDescription,
+  SUBSCRIPTIONS_SEED_KEY,
+} from './charge-row.js';
+import { longestSequences, mostSimilarSequences } from './charge-sequences.js';
+import { merchantKey } from './merchant-key.js';
 
 const MIN_SEQUENCE_LENGTH = 3;
-const MIN_INTERVAL_DAYS = 25;
-const MAX_INTERVAL_DAYS = 35;
 const MAX_DAYS_SINCE_LAST_CHARGE = 45;
+// Combustível de valor redondo se repete todo mês e não é assinatura.
+const TRANSPORT_SEED_KEY = 'transport';
 
-export function subscriptionDedupeKey(amountCents: number, descriptionNormalized: string): string {
-  return `subscription_detected:${amountCents}:${descriptionNormalized}`;
+export function subscriptionDedupeKey(descriptionNormalized: string): string {
+  return `subscription_detected:${merchantKey(descriptionNormalized)}`;
 }
 
-/** Uma assinatura ativa: a sequência mensal mais recente de um mesmo valor e descrição. */
+/** Uma assinatura ativa: uma sequência mensal do mesmo estabelecimento que ainda está em dia. */
 export interface ActiveSubscription {
   readonly latestCharge: ChargeRow;
-  /** Valor da cobrança, positivo. */
+  /** Valor da cobrança mais recente, positivo. */
   readonly amountCents: number;
   readonly chargesCount: number;
 }
 
 /**
- * Assinatura: 3 ou mais cobranças de mesmo valor e descrição (em qualquer conta) em sequência, com 25 a
- * 35 dias entre cada par consecutivo, e a última com até 45 dias (`today` é AAAA-MM-DD). Uma por
- * descrição e valor, com a sequência ativa mais recente. É a única definição de assinatura: o alerta
- * e a análise de categorias leem daqui.
+ * Assinatura: 3 ou mais cobranças do mesmo estabelecimento (em qualquer conta) em sequência mensal,
+ * com a última de até 45 dias (`today` é AAAA-MM-DD). Um estabelecimento pode ter mais de uma. É a
+ * única definição de assinatura: o alerta e a análise de categorias leem daqui.
  */
 export function findActiveSubscriptions(
   rows: readonly ChargeRow[],
   today: string,
 ): ActiveSubscription[] {
-  const groups = groupByKey(
-    rows.filter(isPatternCharge),
-    (row) => `${row.amountCents}|${row.descriptionNormalized}`,
+  const groups = groupByKey(rows.filter(isSubscriptionCharge), (row) =>
+    merchantKey(row.descriptionNormalized),
   );
-  return groups.flatMap((group) => {
-    const sequence = activeSequences(group, today).at(-1);
-    const latestCharge = sequence?.at(-1);
-    if (!sequence || !latestCharge) return [];
+  return groups
+    .flatMap((charges) => activeSubscriptionsOf(charges, today))
+    .sort((left, right) => compareByRecency(left.latestCharge, right.latestCharge));
+}
+
+/**
+ * Primeiro as sequências de cobranças parecidas; depois, com o que não formou assinatura, as mais
+ * longas, para uma cobrança a mais não fazer a assinatura sumir.
+ */
+function activeSubscriptionsOf(charges: readonly ChargeRow[], today: string): ActiveSubscription[] {
+  const similar = mostSimilarSequences(charges).filter((sequence) => isActive(sequence, today));
+  const alreadyUsed = new Set(similar.flat());
+  const leftovers = charges.filter((charge) => !alreadyUsed.has(charge));
+  const recovered = longestSequences(leftovers).filter((sequence) => isActive(sequence, today));
+  return [...similar, ...recovered].flatMap((sequence) => {
+    const latestCharge = sequence.at(-1);
+    if (!latestCharge) return [];
     return [
       { latestCharge, amountCents: -latestCharge.amountCents, chargesCount: sequence.length },
     ];
   });
 }
 
-/** Uma situação por assinatura ativa, ligada à cobrança mais recente. */
+/** Uma situação por estabelecimento, ligada à cobrança mais recente dele. */
 export function detectSubscriptions(rows: readonly ChargeRow[], today: string): AlertSituation[] {
-  return findActiveSubscriptions(rows, today).map((subscription) =>
-    subscriptionSituation(subscription.latestCharge),
-  );
-}
-
-/** Sequências mensais (3 ou mais cobranças) cuja última cobrança ainda é recente, da mais antiga à mais nova. */
-function activeSequences(sortedCharges: readonly ChargeRow[], today: string): ChargeRow[][] {
-  const sequences: ChargeRow[][] = [];
-  let current: ChargeRow[] = [];
-  for (const charge of sortedCharges) {
-    const previous = current.at(-1);
-    const isNextMonthly = previous !== undefined && isMonthlyInterval(previous.date, charge.date);
-    if (isNextMonthly) current.push(charge);
-    else {
-      sequences.push(current);
-      current = [charge];
-    }
+  const situations = new Map<string, AlertSituation>();
+  for (const { latestCharge } of findActiveSubscriptions(rows, today)) {
+    const situation = subscriptionSituation(latestCharge);
+    if (!situations.has(situation.dedupeKey)) situations.set(situation.dedupeKey, situation);
   }
-  sequences.push(current);
-  return sequences.filter((sequence) => isActiveSubscription(sequence, today));
+  return [...situations.values()];
 }
 
-function isMonthlyInterval(from: string, to: string): boolean {
-  const days = daysBetween(from, to);
-  return days >= MIN_INTERVAL_DAYS && days <= MAX_INTERVAL_DAYS;
+/** Assinatura em "Assinaturas" vale mesmo que o Pluggy a chame de transferência (cobrança no exterior). */
+function isSubscriptionCharge(row: ChargeRow): boolean {
+  if (!isRelevantCharge(row) || row.categorySeedKey === TRANSPORT_SEED_KEY) return false;
+  return row.categorySeedKey === SUBSCRIPTIONS_SEED_KEY || !isPluggyTransfer(row);
 }
 
-function isActiveSubscription(sequence: readonly ChargeRow[], today: string): boolean {
-  const last = sequence.at(-1);
-  if (!last || sequence.length < MIN_SEQUENCE_LENGTH) return false;
-  return daysBetween(last.date, today) <= MAX_DAYS_SINCE_LAST_CHARGE;
+function isActive(sequence: readonly ChargeRow[], today: string): boolean {
+  const latestCharge = sequence.at(-1);
+  if (!latestCharge || sequence.length < MIN_SEQUENCE_LENGTH) return false;
+  return daysBetween(latestCharge.date, today) <= MAX_DAYS_SINCE_LAST_CHARGE;
+}
+
+function compareByRecency(left: ChargeRow, right: ChargeRow): number {
+  return right.date.localeCompare(left.date) || left.id.localeCompare(right.id);
 }
 
 function subscriptionSituation(latestCharge: ChargeRow): AlertSituation {
   return {
     type: 'subscription_detected',
-    dedupeKey: subscriptionDedupeKey(latestCharge.amountCents, latestCharge.descriptionNormalized),
+    dedupeKey: subscriptionDedupeKey(latestCharge.descriptionNormalized),
     message: `Assinatura detectada: ${messageDescription(latestCharge.description)}`,
     categoryId: null,
     connectionId: null,

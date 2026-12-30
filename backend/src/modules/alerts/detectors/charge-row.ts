@@ -12,6 +12,8 @@ export interface ChargeRow {
   readonly pluggyCategory: string | null;
   /** `kind` da categoria da transação (`transfer` fica fora de todos os padrões). */
   readonly categoryKind: string | null;
+  /** Chave estável da categoria padrão, que não muda com o nome; nula nas criadas pelo usuário. */
+  readonly categorySeedKey: string | null;
 }
 
 /** Assinatura mensal precisa de 3 cobranças e a última com até 45 dias: 7 meses cobrem com folga. */
@@ -19,6 +21,9 @@ export const PATTERN_LOOKBACK_MONTHS = 7;
 
 /** Abaixo disso vira ruído (taxas, tarifas, café): R$ 5,00. */
 export const MIN_PATTERN_CHARGE_CENTS = 500;
+
+/** Chave estável da categoria padrão "Assinaturas". */
+export const SUBSCRIPTIONS_SEED_KEY = 'subscriptions';
 
 const MAX_MESSAGE_DESCRIPTION_LENGTH = 60;
 const OPEN_FINANCE_SOURCE = 'open_finance';
@@ -28,13 +33,16 @@ const TRANSFER_CATEGORY_KIND = 'transfer';
 const PLUGGY_TRANSFER_PREFIX = 'Transfer';
 const SINGLE_INSTALLMENT = 1;
 
-/** Saída postada do Open Finance que pode ser cobrança: sem parcela, transferência ou valor pequeno. */
-export function isPatternCharge(row: ChargeRow): boolean {
+/** Saída postada do Open Finance sem parcela, valor pequeno ou categoria de transferência. */
+export function isRelevantCharge(row: ChargeRow): boolean {
   if (row.source !== OPEN_FINANCE_SOURCE || row.status !== POSTED_STATUS) return false;
   if (row.amountCents > -MIN_PATTERN_CHARGE_CENTS) return false;
   if (row.installmentTotal !== null && row.installmentTotal !== SINGLE_INSTALLMENT) return false;
-  if (row.categoryKind === TRANSFER_CATEGORY_KIND) return false;
-  return !row.pluggyCategory?.startsWith(PLUGGY_TRANSFER_PREFIX);
+  return row.categoryKind !== TRANSFER_CATEGORY_KIND;
+}
+
+export function isPluggyTransfer(row: ChargeRow): boolean {
+  return row.pluggyCategory?.startsWith(PLUGGY_TRANSFER_PREFIX) ?? false;
 }
 
 /** A descrição que entra na mensagem do alerta: limitada a 60 caracteres, nunca com valores. */

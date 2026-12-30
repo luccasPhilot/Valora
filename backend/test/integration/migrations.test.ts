@@ -9,7 +9,8 @@ import { z } from 'zod';
 
 import { createDatabase } from '../../src/db/database.js';
 import { runMigrations } from '../../src/db/migrate.js';
-import { investments, investmentSnapshots } from '../../src/db/schema.js';
+import { alerts, investments, investmentSnapshots } from '../../src/db/schema.js';
+import { merchantKey } from '../../src/modules/alerts/detectors/merchant-key.js';
 import { PLUGGY_INVESTMENT_SAMPLES } from '../helpers/pluggy-investment-samples.js';
 import { connectTestDatabase } from './test-database.js';
 
@@ -24,6 +25,7 @@ const PURCHASE_DATE_MIGRATION = '0017_add_purchase_date';
 const HOLD_INVESTMENTS_MIGRATION = '0018_hold_vanished_investments';
 const INVESTMENT_RETURNS_MIGRATION = '0019_add_investment_returns';
 const HOLD_PER_POSITION_MIGRATION = '0020_hold_investments_per_position';
+const SUBSCRIPTION_KEYS_MIGRATION = '0021_convert_subscription_alert_keys';
 const REVIEW_CHECK_DATABASE = 'review_migration_check';
 
 /** Cópia da pasta de migrations só até antes de `tag`, para montar um banco no estado anterior. */
@@ -559,6 +561,79 @@ describe('migrations', () => {
           a: restored,
           b: restored,
           j: { ...untouched, heldFrom: '2026-12-25' },
+        });
+      } finally {
+        await checkDatabase.pool.end();
+        rmSync(previousFolder, { recursive: true, force: true });
+        await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      }
+    });
+  });
+
+  describe('0021_convert_subscription_alert_keys', () => {
+    const DESCRIPTIONS = [
+      'STREAMING.COM/BILL SAO PAULO BRA',
+      'EBN*MUSICA',
+      'DL FILMES P47A1 SAO PAULO BRA',
+      'PAYPAL *JORNAL',
+      'PIX ENVIADO - PADARIA DOIS',
+      'PIX ENVIADO - 123 ABC',
+      'LOJA: EXEMPLO',
+    ];
+
+    async function seed(checkDatabase: CheckDatabase): Promise<void> {
+      const insertAlert = (key: string, createdOn: string, dismissedOn: string | null) =>
+        checkDatabase.db.execute(sql`
+          insert into alerts (type, message, dedupe_key, created_at, dismissed_at)
+          values (split_part(${key}, ':', 1), ${key}, ${key}, ${createdOn}, ${dismissedOn}::timestamptz)
+        `);
+      for (const description of DESCRIPTIONS) {
+        await insertAlert(`subscription_detected:-3990:${description}`, '2026-11-10', null);
+      }
+      await insertAlert('subscription_detected:-7000:ACADEMIA UM', '2026-11-10', null);
+      await insertAlert('subscription_detected:-8000:ACADEMIA DOIS', '2026-11-11', '2026-11-16');
+      await insertAlert('duplicate_charge:-1:ACADEMIA', '2026-11-10', null);
+    }
+
+    it('should_convert_the_keys_like_merchantKey_and_keep_one_open_alert_per_merchant', async () => {
+      // Arrange
+      await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      await database.db.execute(sql.raw(`create database ${REVIEW_CHECK_DATABASE}`));
+      const checkDatabase = createDatabase(databaseUrlFor(REVIEW_CHECK_DATABASE));
+      const previousFolder = migrationsFolderBefore(SUBSCRIPTION_KEYS_MIGRATION);
+      try {
+        await migrate(checkDatabase.db, { migrationsFolder: previousFolder });
+        await seed(checkDatabase);
+        // Act
+        await runMigrations(checkDatabase.db);
+        // Assert
+        const rows = await checkDatabase.db.select().from(alerts);
+        const converted = Object.fromEntries(
+          rows.map((row) => [
+            row.message,
+            { key: row.dedupeKey, isOpen: !row.resolvedAt, isDismissed: row.dismissedAt !== null },
+          ]),
+        );
+        const open = { isOpen: true, isDismissed: false };
+        const academia = 'subscription_detected:ACADEMIA';
+        expect(converted).toEqual({
+          ...Object.fromEntries(
+            DESCRIPTIONS.map((description) => [
+              `subscription_detected:-3990:${description}`,
+              { key: `subscription_detected:${merchantKey(description)}`, ...open },
+            ]),
+          ),
+          'subscription_detected:-7000:ACADEMIA UM': {
+            key: academia,
+            isOpen: false,
+            isDismissed: false,
+          },
+          'subscription_detected:-8000:ACADEMIA DOIS': {
+            key: academia,
+            isOpen: true,
+            isDismissed: true,
+          },
+          'duplicate_charge:-1:ACADEMIA': { key: 'duplicate_charge:-1:ACADEMIA', ...open },
         });
       } finally {
         await checkDatabase.pool.end();

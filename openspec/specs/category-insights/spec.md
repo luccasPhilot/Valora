@@ -143,7 +143,7 @@ Análise de despesas de um mês por categoria: comparação com o período anter
 - **THEN** `increases` e `decreases` vêm vazios
 
 ### Requirement: Cobranças recorrentes
-`recurring` MUST trazer `items`, `monthlyTotalCents` e `yearlyTotalCents`, com a situação de **hoje**, independente do mês pedido. Uma cobrança recorrente MUST seguir exatamente a regra do alerta de assinatura detectada: 3 ou mais saídas postadas do Open Finance com a mesma descrição normalizada e o mesmo valor, com 25 a 35 dias entre cobranças consecutivas e a última com até 45 dias, olhando os últimos 7 meses; parcelas, transferências, valores abaixo de R$ 5,00, pendentes e lançamentos manuais ficam de fora. A regra MUST ter uma única implementação, usada pelo alerta e por esta análise. Cada item MUST trazer `description` (da cobrança mais recente), `amountCents` (positivo), `chargesCount` e `lastChargeDate`, e MUST vir do maior valor para o menor. `monthlyTotalCents` MUST ser a soma dos valores dos itens e `yearlyTotalCents` MUST ser esse total vezes 12.
+`recurring` MUST trazer `items`, `monthlyTotalCents` e `yearlyTotalCents`, com a situação de **hoje**, independente do mês pedido. Uma cobrança recorrente MUST seguir exatamente a regra do requisito "Alerta de assinatura detectada" de `alerts`, olhando os últimos 7 meses. A regra MUST ter uma única implementação, usada pelo alerta e por esta análise. Duas assinaturas ativas do mesmo estabelecimento MUST aparecer como dois itens, mesmo havendo um alerta só. Cada item MUST trazer `description` (da cobrança mais recente), `amountCents` (positivo, da cobrança mais recente), `chargesCount` e `lastChargeDate`, e MUST vir do maior valor para o menor. `monthlyTotalCents` MUST ser a soma dos valores dos itens e `yearlyTotalCents` MUST ser esse total vezes 12.
 
 #### Scenario: Assinatura detectada
 - **WHEN** há cobranças de R$ 39,90 de "STREAMING EXEMPLO" em 05/08, 04/09 e 05/10 e hoje é 10/10
@@ -158,11 +158,23 @@ Análise de despesas de um mês por categoria: comparação com o período anter
 - **THEN** a de R$ 55,00 vem primeiro
 
 #### Scenario: Mesma regra do alerta
-- **WHEN** o alerta de assinatura detectada existe para uma descrição e um valor
-- **THEN** essa cobrança aparece em `items`, e quando o alerta não detecta, `items` também não traz
+- **WHEN** uma cobrança atende à regra do alerta de assinatura detectada
+- **THEN** ela aparece em `items`, mesmo com o alerta dispensado, e quando não atende, `items` não a traz
+
+#### Scenario: Duas assinaturas do mesmo estabelecimento
+- **WHEN** "ACADEMIA EXEMPLO PESSOA UM" e "ACADEMIA EXEMPLO PESSOA DOIS" cobram R$ 70,00 no mesmo dia, há 5 e há 3 meses
+- **THEN** `items` traz as duas, com `chargesCount` `5` e `3`, e as duas entram no total
+
+#### Scenario: Só uma das duas já foi cobrada no mês
+- **WHEN** "ACADEMIA EXEMPLO PESSOA UM" tem 5 cobranças até 05/10 e "ACADEMIA EXEMPLO PESSOA DOIS" tem 3, até 03/11, e hoje é 10/11
+- **THEN** `items` traz as duas, com `chargesCount` `5` e `3`
+
+#### Scenario: Valor que variou
+- **WHEN** uma cobrança de "Assinaturas" valeu R$ 100,00, R$ 100,00 e R$ 108,00
+- **THEN** `items` a traz com `amountCents` `10800`
 
 #### Scenario: Assinatura fora da categoria Assinaturas
-- **WHEN** a cobrança recorrente está na categoria "Lazer"
+- **WHEN** a cobrança recorrente está na categoria "Lazer", sempre com o mesmo valor
 - **THEN** ela aparece em `items` do mesmo jeito
 
 #### Scenario: Independe do mês pedido
@@ -314,7 +326,7 @@ O cartão MUST mostrar as `increases` e as `decreases` da API em barras divergen
 - **THEN** o cartão não aparece
 
 ### Requirement: Cartão "Cobranças recorrentes"
-O cartão MUST mostrar o total por mês e por ano de `recurring` em destaque, a quantidade de cobranças e a lista de itens (descrição, valor mensal, data da última cobrança), com uma nota que diz que ele mostra as cobranças de **hoje** e não do mês escolhido, e que só detecta cobranças de mesmo valor. Quando não há cobranças, MUST mostrar "Nenhuma cobrança recorrente detectada".
+O cartão MUST mostrar o total por mês e por ano de `recurring` em destaque, a quantidade de cobranças e a lista de itens (descrição, valor mensal, data da última cobrança), com uma nota que diz que ele mostra as cobranças de **hoje** e não do mês escolhido, e que uma cobrança cujo preço mudou pode sumir até completar três meses no novo valor. Quando não há cobranças, MUST mostrar "Nenhuma cobrança recorrente detectada".
 
 #### Scenario: Totais
 - **WHEN** `monthlyTotalCents` é `6000`
@@ -323,6 +335,10 @@ O cartão MUST mostrar o total por mês e por ano de `recurring` em destaque, a 
 #### Scenario: Mês passado escolhido
 - **WHEN** o usuário escolhe um mês de meses atrás
 - **THEN** o cartão continua mostrando as cobranças de hoje, com a nota dizendo isso
+
+#### Scenario: Itens iguais
+- **WHEN** dois itens têm a mesma descrição e o mesmo valor
+- **THEN** o cartão mostra os dois
 
 #### Scenario: Sem cobranças
 - **WHEN** `items` é vazio

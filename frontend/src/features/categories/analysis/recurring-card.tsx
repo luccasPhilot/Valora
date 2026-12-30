@@ -7,7 +7,7 @@ import type { CategoryInsights } from '@/lib/api/category-insights';
 import { formatIsoDayMonth } from '@/lib/format';
 
 const NOTE =
-  'Mostra as cobranças de hoje, não as do mês escolhido. Só detecta cobranças de mesmo valor: se o preço mudar, ela volta a aparecer depois de três cobranças no novo valor.';
+  'Mostra as cobranças de hoje, não as do mês escolhido. Se o preço mudar, a cobrança pode sumir até completar três meses no novo valor.';
 
 function describeCount(chargesCount: number): string {
   return `${chargesCount} cobranças`;
@@ -39,9 +39,10 @@ export function RecurringCard({ recurring }: { recurring: CategoryInsights['recu
             }
           />
           <ul className="divide-y">
-            {recurring.items.map((item) => (
+            {recurring.items.map((item, position) => (
               <li
-                key={`${item.description}:${item.amountCents}`}
+                // Duas assinaturas do mesmo lugar podem ter descrição e valor iguais.
+                key={`${item.description}:${item.amountCents}:${position}`}
                 className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
               >
                 <span className="min-w-0">

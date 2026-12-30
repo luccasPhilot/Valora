@@ -179,7 +179,7 @@ A área **Categorias** (`/categorias`, no grupo "Dia a dia" do menu, depois de O
   - orçamento **estourado** no mês;
   - **alta forte**: categoria que subiu 30% ou mais **e** R$ 50,00 ou mais (categoria nova não conta, porque não há base);
   - **sem categoria** com 10% ou mais do gasto do mês.
-- **Cobranças recorrentes:** as assinaturas detectadas pela **mesma regra do alerta de assinatura** ([Alertas](#alertas)), com o total por mês e por ano. Mostra a situação de **hoje**, qualquer que seja o mês escolhido, e pega assinaturas fora da categoria "Assinaturas". Como a regra exige o mesmo valor, uma assinatura que mudou de preço some até repetir o novo valor 3 vezes.
+- **Cobranças recorrentes:** as assinaturas detectadas pela **mesma regra do alerta de assinatura** ([Alertas](#alertas)), com o total por mês e por ano. Mostra a situação de **hoje**, qualquer que seja o mês escolhido, e pega assinaturas fora da categoria "Assinaturas". Duas assinaturas do mesmo estabelecimento aparecem separadas, com o valor da última cobrança de cada uma. Se o preço muda além do que a regra aceita, a cobrança some até completar 3 meses no novo valor.
 - **Só leitura:** não cria nem altera orçamento, não cancela assinatura e não cria alertas novos no sino.
 - Sem gasto no mês, a tela diz "Nenhum gasto neste mês" e o seletor de mês continua à vista.
 
@@ -373,14 +373,16 @@ O sino no topo de cada tela lista os alertas ativos, com um contador de não lid
 | Conexão com banco caída | a conexão fica com erro ou com o consentimento expirado | a conexão volta ao normal |
 | Consentimento a vencer | faltam 30 dias ou menos para o consentimento do banco vencer ("O consentimento do Itaú vence em 28/12. Renove a conexão no Meu Pluggy."); um segundo aviso, separado, a partir de 7 dias antes, mesmo que o primeiro tenha sido dispensado | o consentimento é renovado, vence (o de conexão assume) ou o banco é arquivado |
 | Cobrança duplicada | uma saída postada de uma conta repete a descrição e o valor de outra da mesma conta, com até 3 dias de diferença (só cobranças dos últimos 7 dias); o alerta é da mais recente | só quando você dispensa |
-| Assinatura detectada | 3 ou mais cobranças de mesmo valor e descrição em sequência, com 25 a 35 dias entre elas, a última com até 45 dias | só quando você dispensa |
+| Assinatura detectada | 3 ou mais cobranças do mesmo estabelecimento e valor em sequência, em qualquer cartão, com 25 a 35 dias entre elas, a última com até 45 dias; um alerta por estabelecimento | só quando você dispensa |
 | Foto de 31/12 pendente | em 31/12, ao fim de uma sincronização, alguma conta ou posição de investimento ainda está sem a foto do dia | uma sincronização completa as fotos, ou o dia acaba |
 | 31/12 sem foto | de 1º a 31 de janeiro, ao fim de uma sincronização, 31/12 do ano anterior terminou sem a foto de alguma conta ou posição | só quando você dispensa; não volta para o mesmo ano |
 
 - Os percentuais (80% e 100%) são fixos e as mensagens não mostram valores.
 - A faixa de aviso de banco fora do ar continua; o sino é um aviso a mais.
-- Cobrança duplicada e assinatura só olham saídas **postadas do Open Finance**. Ficam de fora pendentes, lançamentos manuais, parcelas, transferências (categoria do Valora `transfer` ou categoria do Pluggy iniciada por "Transfer", como Pix e TED para pessoas) e valores abaixo de R$ 5,00. Três cobranças iguais seguidas geram dois alertas, um por cobrança a mais.
-- Descrição e valor precisam ser exatamente iguais; assinatura com valor que muda só é detectada depois de 3 cobranças no novo valor. Cobrança duplicada não compara contas diferentes.
+- Cobrança duplicada e assinatura só olham saídas **postadas do Open Finance**. Ficam de fora pendentes, lançamentos manuais, parcelas, transferências (categoria do Valora `transfer` ou categoria do Pluggy iniciada por "Transfer", como Pix e TED para pessoas) e valores abaixo de R$ 5,00. Contas de banco arquivado também ficam de fora. Três cobranças iguais seguidas geram dois alertas, um por cobrança a mais.
+- **Cobrança duplicada:** descrição e valor precisam ser exatamente iguais, na mesma conta.
+- **Assinatura:** o que identifica é o estabelecimento, a primeira palavra da descrição que não é intermediário ("DM", "EBN", "PAYPAL") nem termo de extrato ("PIX ENVIADO"). Assim, trocar de cartão ou de intermediário não recomeça a contagem. O valor precisa ser idêntico, menos na categoria "Assinaturas", que aceita até 10% de diferença entre uma cobrança e a seguinte (câmbio, imposto). Uma cobrança a mais no meio não faz a assinatura sumir.
+- **"Transporte" nunca vira assinatura**, para combustível não aparecer. Já uma cobrança em "Assinaturas" vale mesmo que o Pluggy a chame de transferência, como acontece com serviços pagos no exterior.
 - Na primeira sincronização depois de ativar, cada assinatura em andamento gera um alerta de uma vez só ("Marcar todos como lidos" zera o contador).
 - "Ver transações" abre a lista do dia da cobrança, pesquisando pela descrição.
 - A foto de 31/12 é a base dos bens e direitos no IR e só pode ser gravada naquele dia. Contam as contas de banco ativo (inclusive as ocultas dos totais, menos a conta "Dinheiro", que não tem foto) e as posições de investimento de banco ativo ou manuais com saldo diferente de zero. Em janeiro, só conta o que já existia em 31/12. Os dois alertas dizem só quantas contas e posições faltam e levam para Contas.

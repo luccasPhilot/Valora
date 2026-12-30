@@ -275,6 +275,40 @@ describe('tela Categorias (análise)', () => {
     expect(card).toHaveTextContent(/R\$ 39,90 por mês.*R\$ 478,80 por ano/);
   });
 
+  it('should_show_both_recurring_charges_when_they_have_the_same_description_and_amount', async () => {
+    // Arrange
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const item = {
+      description: 'Academia Exemplo',
+      amountCents: 7000,
+      chargesCount: 3,
+      lastChargeDate: `${PREVIOUS_MONTH}-05`,
+    };
+    stubInsights(
+      buildInsights({
+        recurring: { items: [item, item], monthlyTotalCents: 14000, yearlyTotalCents: 168000 },
+      }),
+    );
+    // Act
+    renderPage();
+    // Assert
+    expect(await screen.findAllByText('Academia Exemplo')).toHaveLength(2);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('should_say_the_charge_may_disappear_when_the_price_changes', async () => {
+    // Arrange
+    stubInsights(buildInsights());
+    // Act
+    renderPage();
+    // Assert
+    const card = await screen.findByRole('region', { name: 'Cobranças recorrentes' });
+    expect(card).toHaveTextContent(
+      'Mostra as cobranças de hoje, não as do mês escolhido. Se o preço mudar, a cobrança pode sumir até completar três meses no novo valor.',
+    );
+  });
+
   it('should_say_there_are_no_recurring_charges_when_the_list_is_empty', async () => {
     // Arrange
     stubInsights(

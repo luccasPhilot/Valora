@@ -20,6 +20,20 @@ function monthly(dates: readonly string[], overrides: Parameters<typeof chargeRo
   );
 }
 
+function charge(
+  date: string,
+  descriptionNormalized: string,
+  overrides: Parameters<typeof chargeRow>[0] = {},
+) {
+  return chargeRow({
+    date,
+    description: descriptionNormalized,
+    descriptionNormalized,
+    amountCents: -3990,
+    ...overrides,
+  });
+}
+
 describe('detectSubscriptions', () => {
   it('should_detect_a_subscription_when_three_monthly_charges_are_in_sequence', () => {
     // Arrange
@@ -30,7 +44,7 @@ describe('detectSubscriptions', () => {
     expect(situations).toHaveLength(1);
   });
 
-  it('should_link_the_alert_to_the_most_recent_charge_and_use_a_key_by_amount_and_description', () => {
+  it('should_link_the_alert_to_the_most_recent_charge_and_use_a_key_by_merchant', () => {
     // Arrange
     const rows = monthly(['2026-08-05', '2026-09-04', '2026-10-05']);
     // Act
@@ -38,7 +52,7 @@ describe('detectSubscriptions', () => {
     // Assert
     expect(situation).toMatchObject({
       type: 'subscription_detected',
-      dedupeKey: 'subscription_detected:-3990:STREAMING EXEMPLO',
+      dedupeKey: 'subscription_detected:STREAMING',
       message: 'Assinatura detectada: Streaming Exemplo',
       transactionId: rows[2]?.id,
     });
@@ -183,6 +197,122 @@ describe('detectSubscriptions', () => {
     expect(situations).toHaveLength(1);
   });
 
+  it('should_detect_when_the_card_changed_and_the_description_lost_the_city', () => {
+    // Arrange
+    const rows = [
+      charge('2026-08-05', 'STREAMING.COM/BILL SAO PAULO BRA', { accountId: 'account-a' }),
+      charge('2026-09-04', 'STREAMING.COM/BILL SAO PAULO BRA', { accountId: 'account-a' }),
+      charge('2026-10-05', 'STREAMING.COM/BILL', { accountId: 'account-b' }),
+    ];
+    // Act
+    const situations = detectSubscriptions(rows, TODAY);
+    // Assert
+    expect(situations).toHaveLength(1);
+  });
+
+  it('should_detect_when_the_intermediary_and_the_city_vary', () => {
+    // Arrange
+    const rows = [
+      charge('2026-08-05', 'DM STREAMING STOCKHOLM BRA'),
+      charge('2026-09-04', 'DL STREAMING P47A1 SAO PAULO BRA'),
+      charge('2026-10-05', 'EBN*STREAMING'),
+    ];
+    // Act
+    const situations = detectSubscriptions(rows, TODAY);
+    // Assert
+    expect(situations).toHaveLength(1);
+  });
+
+  it('should_not_detect_when_the_pix_receivers_are_different', () => {
+    // Arrange
+    const rows = [
+      charge('2026-08-05', 'PIX ENVIADO - LOJA UM'),
+      charge('2026-09-04', 'PIX ENVIADO - PADARIA DOIS'),
+      charge('2026-10-05', 'PIX ENVIADO - OFICINA TRES'),
+    ];
+    // Act
+    const situations = detectSubscriptions(rows, TODAY);
+    // Assert
+    expect(situations).toEqual([]);
+  });
+
+  it('should_detect_when_pluggy_says_transfer_but_the_category_is_subscriptions', () => {
+    // Arrange
+    const rows = monthly(['2026-08-05', '2026-09-04', '2026-10-05'], {
+      pluggyCategory: 'Transfers',
+      categorySeedKey: 'subscriptions',
+    });
+    // Act
+    const situations = detectSubscriptions(rows, TODAY);
+    // Assert
+    expect(situations).toHaveLength(1);
+  });
+
+  it('should_not_detect_when_the_category_is_transport', () => {
+    // Arrange
+    const rows = monthly(['2026-08-05', '2026-09-04', '2026-10-05'], {
+      amountCents: -10000,
+      categorySeedKey: 'transport',
+    });
+    // Act
+    const situations = detectSubscriptions(rows, TODAY);
+    // Assert
+    expect(situations).toEqual([]);
+  });
+
+  it.each([
+    [[-10000, -11000, -10000], 1],
+    [[-10000, -9000, -9000], 1],
+    [[-10000, -10000, -11001], 0],
+    [[-10000, -10000, -8999], 0],
+  ])('should_tolerate_10_percent_in_subscriptions_when_amounts_are_%j', (amounts, expected) => {
+    // Arrange
+    const dates = ['2026-08-05', '2026-09-04', '2026-10-05'];
+    const rows = dates.flatMap((date, index) =>
+      monthly([date], { amountCents: amounts[index] ?? 0, categorySeedKey: 'subscriptions' }),
+    );
+    // Act
+    const situations = detectSubscriptions(rows, TODAY);
+    // Assert
+    expect(situations).toHaveLength(expected);
+  });
+
+  it('should_not_tolerate_a_difference_when_only_one_charge_is_in_subscriptions', () => {
+    // Arrange
+    const rows = [
+      ...monthly(['2026-08-05', '2026-09-04'], { amountCents: -10000 }),
+      ...monthly(['2026-10-05'], { amountCents: -10500, categorySeedKey: 'subscriptions' }),
+    ];
+    // Act
+    const situations = detectSubscriptions(rows, TODAY);
+    // Assert
+    expect(situations).toEqual([]);
+  });
+
+  it.each(['2026-08-20', '2026-09-02', '2026-09-04', '2026-09-07'])(
+    'should_keep_the_sequence_when_there_is_an_extra_charge_on_%s',
+    (extraDate) => {
+      // Arrange
+      const rows = monthly(['2026-08-05', '2026-09-04', extraDate, '2026-10-05']);
+      // Act
+      const subscriptions = findActiveSubscriptions(rows, TODAY);
+      // Assert
+      expect(subscriptions.map(({ chargesCount }) => chargesCount)).toEqual([3]);
+    },
+  );
+
+  it('should_return_a_single_alert_for_the_latest_charge_when_a_merchant_has_two_subscriptions', () => {
+    // Arrange
+    const rows = [
+      ...monthly(['2026-08-05', '2026-09-04', '2026-10-05'], { amountCents: -3990 }),
+      ...monthly(['2026-08-10', '2026-09-09', '2026-10-10'], { amountCents: -1990 }),
+    ];
+    // Act
+    const situations = detectSubscriptions(rows, TODAY);
+    // Assert
+    expect(situations.map(({ transactionId }) => transactionId)).toEqual([rows[5]?.id]);
+  });
+
   it('should_return_nothing_when_there_are_no_rows', () => {
     // Arrange
     const rows: Parameters<typeof detectSubscriptions>[0] = [];
@@ -207,7 +337,7 @@ describe('findActiveSubscriptions', () => {
     });
   });
 
-  it('should_return_one_subscription_per_description_and_amount', () => {
+  it('should_return_one_subscription_per_merchant', () => {
     // Arrange
     const rows = [
       ...monthly(['2026-08-05', '2026-09-04', '2026-10-05']),
@@ -221,6 +351,73 @@ describe('findActiveSubscriptions', () => {
     const subscriptions = findActiveSubscriptions(rows, TODAY);
     // Assert
     expect(subscriptions).toHaveLength(2);
+  });
+
+  it('should_keep_two_subscriptions_of_the_same_merchant_apart_when_the_day_and_amount_match', () => {
+    // Arrange
+    const first = ['2026-06-05', '2026-07-05', '2026-08-04', '2026-09-04', '2026-10-05'];
+    const rows = [
+      ...first.map((date) => charge(date, 'ACADEMIA EXEMPLO PESSOA UM')),
+      charge('2026-08-03', 'ACADEMIA EXEMPLO'),
+      ...['2026-09-04', '2026-10-05'].map((date) => charge(date, 'ACADEMIA EXEMPLO PESSOA DOIS')),
+    ];
+    // Act
+    const subscriptions = findActiveSubscriptions(rows, TODAY);
+    const reversed = findActiveSubscriptions([...rows].reverse(), TODAY);
+    // Assert
+    const counts = subscriptions.map(({ latestCharge, chargesCount }) => [
+      latestCharge.descriptionNormalized,
+      chargesCount,
+    ]);
+    expect(counts.sort()).toEqual([
+      ['ACADEMIA EXEMPLO PESSOA DOIS', 3],
+      ['ACADEMIA EXEMPLO PESSOA UM', 5],
+    ]);
+    expect(reversed).toEqual(subscriptions);
+  });
+
+  it('should_keep_the_sequence_when_the_extra_charge_has_the_amount_of_the_next_month', () => {
+    // Arrange
+    const inSubscriptions = (date: string, amountCents: number) =>
+      charge(date, 'STREAMING', { amountCents, categorySeedKey: 'subscriptions' });
+    const rows = [
+      inSubscriptions('2026-08-05', -10000),
+      inSubscriptions('2026-09-04', -10000),
+      inSubscriptions('2026-09-06', -10500),
+      inSubscriptions('2026-10-05', -10500),
+    ];
+    // Act
+    const subscriptions = findActiveSubscriptions(rows, TODAY);
+    // Assert
+    expect(subscriptions).toEqual([{ latestCharge: rows[3], amountCents: 10500, chargesCount: 3 }]);
+  });
+
+  it('should_keep_the_whole_sequence_when_the_extra_charge_has_the_description_of_the_new_card', () => {
+    // Arrange
+    const oldCard = ['2026-06-05', '2026-07-05', '2026-08-05', '2026-09-04'];
+    const rows = [
+      ...oldCard.map((date) => charge(date, 'STREAMING SAO PAULO BRA')),
+      charge('2026-09-06', 'STREAMING PLANO'),
+      charge('2026-10-05', 'STREAMING PLANO'),
+    ];
+    // Act
+    const subscriptions = findActiveSubscriptions(rows, TODAY);
+    // Assert
+    expect(subscriptions.map(({ chargesCount }) => chargesCount)).toEqual([5]);
+  });
+
+  it('should_keep_two_subscriptions_apart_when_only_one_was_charged_this_month', () => {
+    // Arrange
+    const first = ['2026-06-05', '2026-07-05', '2026-08-05', '2026-09-05', '2026-10-05'];
+    const second = ['2026-09-03', '2026-10-03', '2026-11-03'];
+    const rows = [
+      ...first.map((date) => charge(date, 'ACADEMIA EXEMPLO PESSOA UM')),
+      ...second.map((date) => charge(date, 'ACADEMIA EXEMPLO PESSOA DOIS')),
+    ];
+    // Act
+    const subscriptions = findActiveSubscriptions(rows, TODAY);
+    // Assert
+    expect(subscriptions.map(({ chargesCount }) => chargesCount)).toEqual([3, 5]);
   });
 
   it('should_ignore_installments', () => {

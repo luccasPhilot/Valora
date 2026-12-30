@@ -209,6 +209,30 @@ describe('CategoryInsightsService.analyze', () => {
     }).toEqual({ names: ['STREAMING', 'MUSICA'], monthly: 6000, yearly: 72000 });
   });
 
+  it('should_list_both_subscriptions_of_a_merchant_with_the_latest_amounts', async () => {
+    // Arrange
+    const monthly = (name: string, amounts: readonly number[]) =>
+      ['2026-08-05', '2026-09-04', '2026-10-05'].map((date, index) =>
+        chargeRow({
+          date,
+          description: name,
+          descriptionNormalized: name,
+          amountCents: amounts[index] ?? 0,
+          categorySeedKey: 'subscriptions',
+        }),
+      );
+    const charges = [
+      ...monthly('ACADEMIA EXEMPLO PESSOA UM', [-7000, -7000, -7000]),
+      ...monthly('ACADEMIA EXEMPLO PESSOA DOIS', [-10000, -10000, -10800]),
+    ];
+    const { service } = buildService({ charges });
+    // Act
+    const { recurring } = await service.analyze();
+    // Assert
+    expect(recurring.items.map((item) => item.amountCents)).toEqual([10800, 7000]);
+    expect(recurring.monthlyTotalCents).toBe(17800);
+  });
+
   it('should_show_the_same_recurring_charges_for_any_requested_month', async () => {
     // Arrange
     const charges = ['2026-08-05', '2026-09-04', '2026-10-05'].map((date) =>

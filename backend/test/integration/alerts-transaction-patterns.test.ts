@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { alerts, transactions } from '../../src/db/schema.js';
+import { alerts, categories, transactions } from '../../src/db/schema.js';
 import { type AlertsModule, createAlertsModule } from '../../src/modules/alerts/alerts.module.js';
 import { buildTestApp } from '../helpers/test-app.js';
-import { insertAccountWith, insertCategoryOfKind, transactionValues } from './fixtures.js';
+import {
+  archiveConnection,
+  insertAccountWith,
+  insertCategoryOfKind,
+  insertConnection,
+  transactionValues,
+} from './fixtures.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
 
 const clock = { now: new Date('2026-11-15T13:00:00Z') };
@@ -46,7 +52,10 @@ async function charge(
   return row.id;
 }
 
-async function monthlyCharges(dates: readonly string[]): Promise<string[]> {
+async function monthlyCharges(
+  dates: readonly string[],
+  overrides: Partial<typeof transactions.$inferInsert> = {},
+): Promise<string[]> {
   const ids: string[] = [];
   for (const date of dates) {
     ids.push(
@@ -54,6 +63,7 @@ async function monthlyCharges(dates: readonly string[]): Promise<string[]> {
         description: 'Streaming Exemplo',
         descriptionNormalized: 'STREAMING EXEMPLO',
         amountCents: -3990,
+        ...overrides,
       }),
     );
   }
@@ -195,6 +205,58 @@ describe('assinatura detectada', () => {
     await alertsModule.evaluator.evaluateTransactionPatterns();
     // Assert
     expect(await storedAlerts()).toEqual([expect.objectContaining({ isDismissed: true })]);
+  });
+});
+
+describe('assinatura em outro cartão ou categoria', () => {
+  it('should_not_bring_the_alert_back_when_it_was_dismissed_and_the_card_changed', async () => {
+    // Arrange
+    await monthlyCharges(['2026-08-05', '2026-09-04', '2026-10-05']);
+    await alertsModule.evaluator.evaluateTransactionPatterns();
+    await database.db.update(alerts).set({ dismissedAt: new Date() });
+    await monthlyCharges(['2026-11-05'], {
+      accountId: await insertAccountWith(database.db, { type: 'credit_card', name: 'Cartão' }),
+      descriptionNormalized: 'EBN*STREAMING',
+    });
+    // Act
+    await alertsModule.evaluator.evaluateTransactionPatterns();
+    // Assert
+    expect(await storedAlerts()).toEqual([expect.objectContaining({ isDismissed: true })]);
+  });
+
+  it.each([
+    ['subscriptions', 1],
+    ['transport', 0],
+  ])('should_follow_the_seed_key_when_the_category_is_%s', async (seedKey, expectedAlerts) => {
+    // Arrange
+    const [category] = await database.db
+      .insert(categories)
+      .values({ seedKey, name: 'Nome trocado', kind: 'expense', icon: 'repeat' })
+      .returning({ id: categories.id });
+    await monthlyCharges(['2026-08-05', '2026-09-04', '2026-10-05'], {
+      categoryId: category?.id ?? null,
+      pluggyCategory: seedKey === 'subscriptions' ? 'Transfers' : 'Gas stations',
+    });
+    // Act
+    await alertsModule.evaluator.evaluateTransactionPatterns();
+    // Assert
+    expect(await storedAlerts()).toHaveLength(expectedAlerts);
+  });
+});
+
+describe('banco arquivado', () => {
+  it('should_not_create_pattern_alerts_when_the_bank_is_archived', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db);
+    const archivedAccount = { accountId: await insertAccountWith(database.db, { connectionId }) };
+    await monthlyCharges(['2026-08-05', '2026-09-04', '2026-10-05'], archivedAccount);
+    await charge('2026-11-14', archivedAccount);
+    await charge('2026-11-14', archivedAccount);
+    await archiveConnection(database.db, connectionId, '2026-11-14T15:00:00Z');
+    // Act
+    await alertsModule.evaluator.evaluateTransactionPatterns();
+    // Assert
+    expect(await storedAlerts()).toEqual([]);
   });
 });
 

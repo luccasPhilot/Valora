@@ -148,6 +148,13 @@
       "when": 1798600054401,
       "tag": "0020_hold_investments_per_position",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798633981078,
+      "tag": "0021_convert_subscription_alert_keys",
+      "breakpoints": true
     }
   ]
 }

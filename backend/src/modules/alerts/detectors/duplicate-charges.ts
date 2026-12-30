@@ -1,6 +1,12 @@
 import { daysBetween } from '../../../shared/dates.js';
 import type { AlertSituation } from '../alert-situations.js';
-import { type ChargeRow, groupByKey, isPatternCharge, messageDescription } from './charge-row.js';
+import {
+  type ChargeRow,
+  groupByKey,
+  isPluggyTransfer,
+  isRelevantCharge,
+  messageDescription,
+} from './charge-row.js';
 
 const DUPLICATE_WINDOW_DAYS = 3;
 const RECENT_CHARGE_DAYS = 7;
@@ -19,7 +25,7 @@ export function detectDuplicateCharges(
   today: string,
 ): AlertSituation[] {
   const groups = groupByKey(
-    rows.filter(isPatternCharge),
+    rows.filter((row) => isRelevantCharge(row) && !isPluggyTransfer(row)),
     (row) => `${row.accountId}|${row.amountCents}|${row.descriptionNormalized}`,
   );
   return groups.flatMap((group) =>

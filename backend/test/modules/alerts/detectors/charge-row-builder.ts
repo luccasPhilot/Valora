@@ -17,6 +17,7 @@ export function chargeRow(overrides: Partial<ChargeRow> = {}): ChargeRow {
     installmentTotal: null,
     pluggyCategory: 'Shopping',
     categoryKind: 'expense',
+    categorySeedKey: null,
     ...overrides,
   };
 }
