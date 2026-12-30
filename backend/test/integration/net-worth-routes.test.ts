@@ -7,6 +7,7 @@ import {
   insertAccountSnapshot,
   insertAccountWith,
   insertConnection,
+  insertDailyCdi,
   insertInvestmentSnapshot,
   insertInvestmentWith,
   transactionValues,
@@ -56,6 +57,21 @@ describe('GET /api/v1/net-worth — patrimônio de hoje', () => {
       investmentsCents: 1200000,
       openBillsCents: 150000,
       netWorthCents: 1550000,
+    });
+  });
+
+  it('should_be_the_same_with_and_without_the_market_indices_when_there_are_investments', async () => {
+    // Arrange
+    const connectionId = await insertConnection(database.db);
+    await insertInvestmentWith(database.db, connectionId, 1200000);
+    const { body: withoutIndices } = await getNetWorth();
+    await insertDailyCdi(database.db);
+    // Act
+    const { body } = await getNetWorth();
+    // Assert
+    expect({ body, investmentsCents: body.current.investmentsCents }).toEqual({
+      body: withoutIndices,
+      investmentsCents: 1200000,
     });
   });
 

@@ -8,6 +8,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -23,6 +24,9 @@ const cents = (columnName: string) => bigint(columnName, { mode: 'number' });
 
 // Datas de dia (sem hora) trafegam como texto AAAA-MM-DD, sem conversão de fuso.
 const day = (columnName: string) => date(columnName, { mode: 'string' });
+
+// Percentual como se escreve (12.5 = 12,5%), com as casas decimais que vierem. Não é centavos.
+const percent = (columnName: string) => numeric(columnName, { mode: 'number' });
 
 const timestamptz = (columnName: string) => timestamp(columnName, { withTimezone: true });
 
@@ -350,6 +354,21 @@ export const investments = pgTable(
     balanceCents: cents('balance_cents').notNull(),
     // Só em posição manual: o dia do último valor informado.
     balanceUpdatedOn: day('balance_updated_on'),
+    // Rentabilidade: o que o banco manda ou, na posição manual, o que o usuário digitou (só o
+    // aplicado, a taxa e o vencimento). Nulo = não informado, nunca zero.
+    appliedCents: cents('applied_cents'),
+    grossCents: cents('gross_cents'),
+    incomeTaxCents: cents('income_tax_cents'),
+    iofCents: cents('iof_cents'),
+    // Taxa contratada: `indexer_percent`% do `indexer` mais `fixed_annual_percent`% ao ano.
+    indexer: text('indexer'),
+    indexerPercent: percent('indexer_percent'),
+    fixedAnnualPercent: percent('fixed_annual_percent'),
+    lastTwelveMonthsPercent: percent('last_twelve_months_percent'),
+    purchaseDate: day('purchase_date'),
+    dueDate: day('due_date'),
+    issuerName: text('issuer_name'),
+    paysCoupon: boolean('pays_coupon'),
     raw: jsonb('raw'),
     // A checagem da foto de 31/12 em janeiro não conta o que foi criado depois da virada.
     createdAt: timestamptz('created_at').notNull().defaultNow(),
@@ -361,6 +380,7 @@ export const investments = pgTable(
       'investments_source_shape_check',
       sql`(${table.source} = 'open_finance' and ${table.connectionId} is not null and ${table.pluggyInvestmentId} is not null and ${table.institutionName} is null and ${table.balanceUpdatedOn} is null) or (${table.source} = 'manual' and ${table.connectionId} is null and ${table.pluggyInvestmentId} is null and ${table.raw} is null and ${table.institutionName} is not null and ${table.balanceUpdatedOn} is not null)`,
     ),
+    check('investments_applied_positive_check', sql`${table.appliedCents} > 0`),
   ],
 );
 
@@ -372,8 +392,28 @@ export const investmentSnapshots = pgTable(
       .references(() => investments.id, { onDelete: 'cascade' }),
     date: day('date').notNull(),
     balanceCents: cents('balance_cents').notNull(),
+    // Nulos nas fotos antigas e no que o banco não informa.
+    appliedCents: cents('applied_cents'),
+    grossCents: cents('gross_cents'),
+    // Cota ou preço de uma unidade, em reais e com até 8 casas: não é um valor para somar.
+    unitPrice: numeric('unit_price', { precision: 20, scale: 8, mode: 'number' }),
   },
   (table) => [primaryKey({ columns: [table.investmentId, table.date] })],
+);
+
+// Séries públicas do Banco Central. `percent` é a variação do período, como ele publica: % ao dia
+// no CDI e na Selic (uma linha por dia útil) e % ao mês no IPCA (dia 1 do mês).
+export const marketIndices = pgTable(
+  'market_indices',
+  {
+    code: text('code').notNull(),
+    date: day('date').notNull(),
+    percent: numeric('percent', { precision: 12, scale: 8, mode: 'number' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.code, table.date] }),
+    check('market_indices_code_check', sql`${table.code} in ('CDI', 'SELIC', 'IPCA')`),
+  ],
 );
 
 export const creditCardBills = pgTable(

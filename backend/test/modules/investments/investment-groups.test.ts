@@ -4,20 +4,7 @@ import {
   groupInvestments,
   type InvestmentPosition,
 } from '../../../src/modules/investments/investment-groups.js';
-
-function position(overrides: Partial<InvestmentPosition> = {}): InvestmentPosition {
-  return {
-    id: crypto.randomUUID(),
-    name: 'CDB Banco',
-    type: 'FIXED_INCOME',
-    subtype: 'CDB',
-    balanceCents: 100000,
-    institutionName: 'Banco de teste',
-    source: 'open_finance',
-    balanceUpdatedOn: null,
-    ...overrides,
-  };
-}
+import { buildPosition as position } from '../../helpers/investment-positions.js';
 
 const CDB = position({ name: 'CDB', balanceCents: 100000 });
 const TREASURY = position({ name: 'Tesouro', subtype: 'TREASURY', balanceCents: 50000 });

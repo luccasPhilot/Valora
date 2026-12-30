@@ -15,6 +15,9 @@ const MANUAL_INVESTMENT_TYPES = [
   'CRYPTO',
   'OTHER',
 ] as const;
+const PERCENT_STEP = 0.01;
+const MAX_INDEXER_PERCENT = 500;
+const MAX_FIXED_ANNUAL_PERCENT = 100;
 
 const investmentParamsSchema = z.object({ id: z.uuid() });
 
@@ -22,11 +25,48 @@ const connectionParamsSchema = z.object({ id: z.uuid() });
 
 const textSchema = z.string().trim().min(1).max(MAX_TEXT_LENGTH);
 
+// `abort`: sem ele, o Zod aponta um percentual fora do limite em `contractedRate.indexerPercent`, e
+// quem chama a API procura o erro em `contractedRate`.
+function percentUpTo(maxPercent: number) {
+  return z
+    .number()
+    .positive({ abort: true })
+    .max(maxPercent, { abort: true })
+    .multipleOf(PERCENT_STEP, { abort: true });
+}
+
+/** Os quatro formatos de taxa de uma posição manual; "110% do CDI + 2%" não é um deles. */
+const manualRateSchema = z.union(
+  [
+    z.object({
+      indexer: z.literal('CDI'),
+      indexerPercent: percentUpTo(MAX_INDEXER_PERCENT),
+      fixedAnnualPercent: z.null(),
+    }),
+    z.object({
+      indexer: z.enum(['CDI', 'IPCA']),
+      indexerPercent: z.literal(100),
+      fixedAnnualPercent: percentUpTo(MAX_FIXED_ANNUAL_PERCENT),
+    }),
+    z.object({
+      indexer: z.null(),
+      indexerPercent: z.null(),
+      fixedAnnualPercent: percentUpTo(MAX_FIXED_ANNUAL_PERCENT),
+    }),
+  ],
+  { error: 'Use "% do CDI", "CDI +", "IPCA +" ou prefixada, com até duas casas decimais' },
+);
+
 const createInvestmentBodySchema = z.object({
   name: textSchema,
   institutionName: textSchema,
   type: z.enum(MANUAL_INVESTMENT_TYPES),
   balanceCents: centsSchema.positive({ error: 'O valor deve ser maior que zero' }),
+  appliedCents: centsSchema
+    .positive({ error: 'O valor aplicado deve ser maior que zero' })
+    .nullish(),
+  contractedRate: manualRateSchema.nullish(),
+  dueDate: z.iso.date({ error: 'Data de vencimento inválida' }).nullish(),
 });
 
 // Edição parcial; o valor pode ir a zero (posição encerrada).
@@ -39,6 +79,14 @@ const updateInvestmentBodySchema = createInvestmentBodySchema
     error: 'Informe ao menos um campo para alterar',
   });
 
+const contractedRateSchema = z.object({
+  indexer: z.string().nullable(),
+  indexerPercent: z.number().nullable(),
+  fixedAnnualPercent: z.number().nullable(),
+});
+
+const gainSchema = z.object({ cents: centsSchema, percent: z.number() });
+
 const investmentItemSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -48,6 +96,18 @@ const investmentItemSchema = z.object({
   institutionName: z.string(),
   source: investmentSourceSchema,
   balanceUpdatedOn: z.string().nullable(),
+  contractedRate: contractedRateSchema.nullable(),
+  annualRatePercent: z.number().nullable(),
+  lastTwelveMonths: z.object({ percent: z.number(), cdiPercent: z.number().nullable() }).nullable(),
+  appliedCents: centsSchema.nullable(),
+  gain: gainSchema.nullable(),
+  grossCents: centsSchema.nullable(),
+  incomeTaxCents: centsSchema.nullable(),
+  iofCents: centsSchema.nullable(),
+  purchaseDate: z.iso.date().nullable(),
+  dueDate: z.iso.date().nullable(),
+  issuerName: z.string().nullable(),
+  paysCoupon: z.boolean().nullable(),
 });
 
 const investmentsResponseSchema = z.object({
@@ -55,6 +115,18 @@ const investmentsResponseSchema = z.object({
     totalCents: centsSchema,
     positionsCount: z.int(),
     closedCount: z.int(),
+    annualRate: z
+      .object({
+        percent: z.number(),
+        cdiPercent: z.number().nullable(),
+        coveragePercent: z.number(),
+      })
+      .nullable(),
+    gain: gainSchema.extend({ coveragePercent: z.number() }).nullable(),
+  }),
+  marketRates: z.object({
+    cdi: z.object({ annualPercent: z.number(), date: z.iso.date() }).nullable(),
+    ipca: z.object({ twelveMonthsPercent: z.number(), month: z.string() }).nullable(),
   }),
   groups: z.array(
     z.object({
@@ -81,6 +153,9 @@ const manualInvestmentResponseSchema = z.object({
   balanceCents: centsSchema,
   source: z.literal('manual'),
   balanceUpdatedOn: z.string().nullable(),
+  appliedCents: centsSchema.nullable(),
+  contractedRate: contractedRateSchema.nullable(),
+  dueDate: z.iso.date().nullable(),
 });
 
 function toManualInvestmentResponse(
@@ -94,6 +169,9 @@ function toManualInvestmentResponse(
     balanceCents: investment.balanceCents,
     source: 'manual',
     balanceUpdatedOn: investment.balanceUpdatedOn,
+    appliedCents: investment.appliedCents,
+    contractedRate: investment.contractedRate,
+    dueDate: investment.dueDate,
   };
 }
 

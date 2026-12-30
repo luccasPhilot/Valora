@@ -9,6 +9,8 @@ import { z } from 'zod';
 
 import { createDatabase } from '../../src/db/database.js';
 import { runMigrations } from '../../src/db/migrate.js';
+import { investments, investmentSnapshots } from '../../src/db/schema.js';
+import { PLUGGY_INVESTMENT_SAMPLES } from '../helpers/pluggy-investment-samples.js';
 import { connectTestDatabase } from './test-database.js';
 
 const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url));
@@ -20,6 +22,7 @@ const REVIEW_INBOX_MIGRATION = '0012_add_review_inbox';
 const AUTO_REVIEW_MIGRATION = '0016_add_auto_review';
 const PURCHASE_DATE_MIGRATION = '0017_add_purchase_date';
 const HOLD_INVESTMENTS_MIGRATION = '0018_hold_vanished_investments';
+const INVESTMENT_RETURNS_MIGRATION = '0019_add_investment_returns';
 const REVIEW_CHECK_DATABASE = 'review_migration_check';
 
 /** Cópia da pasta de migrations só até antes de `tag`, para montar um banco no estado anterior. */
@@ -53,6 +56,7 @@ const TABLES = [
   'goals',
   'investment_snapshots',
   'investments',
+  'market_indices',
   'planned_entries',
   'planned_entry_occurrences',
   'pluggy_category_mappings',
@@ -365,6 +369,90 @@ describe('migrations', () => {
           manual: { balance: 0, snapshots: { '2026-12-19': 900, '2026-12-20': 0 } },
         });
         expect(await heldBanks(checkDatabase)).toEqual([{ bank: 'zerado', day: '2026-12-19' }]);
+      } finally {
+        await checkDatabase.pool.end();
+        rmSync(previousFolder, { recursive: true, force: true });
+        await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      }
+    });
+  });
+
+  describe('0019_add_investment_returns', () => {
+    const SAMPLES: typeof PLUGGY_INVESTMENT_SAMPLES = {
+      ...PLUGGY_INVESTMENT_SAMPLES,
+      // Banco com os valores mantidos: o saldo é o da última foto e o `raw` já diz "resgatado".
+      held_by_the_app: {
+        raw: {
+          ...PLUGGY_INVESTMENT_SAMPLES.cdb?.raw,
+          status: 'TOTAL_WITHDRAWAL',
+          balance: 0,
+          amount: 0,
+        },
+        expected: {
+          ...PLUGGY_INVESTMENT_SAMPLES.cdb?.expected,
+          grossCents: null,
+          incomeTaxCents: null,
+          iofCents: null,
+        },
+      },
+    };
+    const RAW_BY_NAME = Object.fromEntries(
+      Object.entries(SAMPLES).map(([name, { raw }]) => [name, { balance: 9900, ...raw }]),
+    );
+
+    async function seed(checkDatabase: ReturnType<typeof createDatabase>): Promise<void> {
+      await checkDatabase.db.execute(sql`
+        with bank as (
+          insert into connections (pluggy_item_id, institution_name) values ('banco', 'Banco') returning id
+        ), position as (
+          insert into investments (connection_id, pluggy_investment_id, name, type, balance_cents, raw)
+          select bank.id, entry.key, entry.key, 'FIXED_INCOME', 990000, entry.value
+          from bank, jsonb_each(${JSON.stringify(RAW_BY_NAME)}::jsonb) as entry returning id
+        )
+        insert into investment_snapshots (investment_id, date, balance_cents)
+        select id, '2026-12-19', 980000 from position
+      `);
+      await checkDatabase.db.execute(sql`
+        insert into investments (source, institution_name, name, type, balance_cents, balance_updated_on)
+        values ('manual', 'INCO', 'manual', 'MUTUAL_FUND', 990000, '2026-12-20')
+      `);
+    }
+
+    it('should_fill_the_return_fields_from_the_stored_raw_and_leave_old_snapshots_alone', async () => {
+      // Arrange
+      await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      await database.db.execute(sql.raw(`create database ${REVIEW_CHECK_DATABASE}`));
+      const checkDatabase = createDatabase(databaseUrlFor(REVIEW_CHECK_DATABASE));
+      const previousFolder = migrationsFolderBefore(INVESTMENT_RETURNS_MIGRATION);
+      try {
+        await migrate(checkDatabase.db, { migrationsFolder: previousFolder });
+        await seed(checkDatabase);
+        // Act
+        await runMigrations(checkDatabase.db);
+        // Assert
+        const stored = await checkDatabase.db.select().from(investments);
+        const storedByName = Object.fromEntries(stored.map((row) => [row.name, row]));
+        const expectedByName = Object.fromEntries(
+          Object.entries(SAMPLES).map(([name, { expected }]) => [
+            name,
+            { ...expected, balanceCents: 990_000 },
+          ]),
+        );
+        expect(storedByName).toMatchObject({
+          ...expectedByName,
+          manual: { balanceCents: 990_000, appliedCents: null, indexer: null, dueDate: null },
+        });
+        const snapshots = await checkDatabase.db.select().from(investmentSnapshots);
+        expect(snapshots).toHaveLength(Object.keys(SAMPLES).length);
+        for (const snapshot of snapshots) {
+          expect(snapshot).toMatchObject({
+            date: '2026-12-19',
+            balanceCents: 980_000,
+            appliedCents: null,
+            grossCents: null,
+            unitPrice: null,
+          });
+        }
       } finally {
         await checkDatabase.pool.end();
         rmSync(previousFolder, { recursive: true, force: true });

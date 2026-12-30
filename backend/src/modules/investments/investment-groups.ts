@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { percentWithOneDecimal } from '../../shared/percent.js';
+import type { ContractedRate } from './contracted-rate.js';
 
 export const investmentSourceSchema = z.enum(['open_finance', 'manual']);
 export type InvestmentSource = z.infer<typeof investmentSourceSchema>;
@@ -15,6 +16,18 @@ export interface InvestmentPosition {
   readonly source: InvestmentSource;
   /** Dia do último valor informado; só em posição manual. */
   readonly balanceUpdatedOn: string | null;
+  // Daqui para baixo, nulo = o banco não mandou ou o usuário não digitou.
+  readonly contractedRate: ContractedRate | null;
+  /** Rentabilidade dos 12 últimos meses, que os fundos trazem no lugar da taxa. */
+  readonly lastTwelveMonthsPercent: number | null;
+  readonly appliedCents: number | null;
+  readonly grossCents: number | null;
+  readonly incomeTaxCents: number | null;
+  readonly iofCents: number | null;
+  readonly purchaseDate: string | null;
+  readonly dueDate: string | null;
+  readonly issuerName: string | null;
+  readonly paysCoupon: boolean | null;
 }
 
 export interface InvestmentItem extends InvestmentPosition {
@@ -39,7 +52,9 @@ export interface InvestmentOverview {
   readonly groups: InvestmentGroup[];
 }
 
-function sumBalances(positions: readonly InvestmentPosition[]): number {
+export function sumBalances(
+  positions: readonly Pick<InvestmentPosition, 'balanceCents'>[],
+): number {
   return positions.reduce((sum, { balanceCents }) => sum + balanceCents, 0);
 }
 

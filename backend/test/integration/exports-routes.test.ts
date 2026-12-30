@@ -10,6 +10,7 @@ import {
   insertAccountSnapshot,
   insertAccountWith,
   insertConnection,
+  insertDailyCdi,
   transactionValues,
 } from './fixtures.js';
 import { connectTestDatabase, truncateAllTables } from './test-database.js';
@@ -212,11 +213,22 @@ describe('GET /api/v1/exports/all.zip', () => {
     expect(files['sync_runs.csv']).toContain('"{""transactions"":3}"');
   });
 
-  it('should_explain_cents_in_the_readme_when_downloading', async () => {
+  it('should_keep_the_decimals_of_the_market_indices_when_exporting', async () => {
+    // Arrange
+    await insertDailyCdi(database.db);
+    // Act
+    const { files } = await downloadExport();
+    // Assert
+    expect(csvRows(files['market_indices.csv'])).toEqual([
+      { code: 'CDI', date: '2026-11-13', percent: '0.050788' },
+    ]);
+  });
+
+  it('should_explain_cents_and_percents_in_the_readme_when_downloading', async () => {
     // Arrange / Act
     const { files } = await downloadExport();
     // Assert
-    expect(files[README_FILE]).toContain('centavos');
+    expect(files[README_FILE]).toMatch(/centavos[\s\S]*_percent[\s\S]*unit_price/);
   });
 
   it('should_log_only_the_row_counts_when_the_export_is_created', async () => {

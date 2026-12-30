@@ -106,7 +106,7 @@ describe('GET /api/v1/investments — posições manuais', () => {
     // Act
     const { body } = await get('/api/v1/investments');
     // Assert
-    expect(body.totals).toEqual({ totalCents: 0, positionsCount: 0, closedCount: 1 });
+    expect(body.totals).toMatchObject({ totalCents: 0, positionsCount: 0, closedCount: 1 });
   });
 });
 

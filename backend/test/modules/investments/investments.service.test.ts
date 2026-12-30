@@ -19,6 +19,9 @@ const STORED: ManualInvestmentRecord = {
   type: 'MUTUAL_FUND',
   balanceCents: 2_500_000,
   balanceUpdatedOn: SAO_PAULO_DAY,
+  appliedCents: null,
+  contractedRate: null,
+  dueDate: null,
 };
 
 function buildService(overrides: Partial<Record<keyof InvestmentsRepository, unknown>> = {}) {
@@ -32,6 +35,7 @@ function buildService(overrides: Partial<Record<keyof InvestmentsRepository, unk
   };
   const service = new InvestmentsService({
     repository: repository as unknown as InvestmentsRepository,
+    marketIndices: { currentRates: vi.fn() },
     now: () => LATE_EVENING,
   });
   return { service, repository };

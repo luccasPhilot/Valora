@@ -9,6 +9,7 @@ import type { PushSender } from '../../src/modules/push/push-sender.js';
 import type { PluggySdk } from '../../src/modules/sync/pluggy-sdk.js';
 import type { SyncService } from '../../src/modules/sync/sync.service.js';
 import type { Config } from '../../src/shared/config.js';
+import { FakeBcb } from './fake-bcb.js';
 import { FakePluggySdk, loadPluggyFixtures } from './fake-pluggy-sdk.js';
 
 // Porta 1 nunca tem PostgreSQL. O Pool só conecta numa consulta, então estes testes não precisam do Docker.
@@ -44,6 +45,7 @@ export interface TestAppOptions {
   readonly config?: Config;
   /** Com `config.vapid` preenchido, os testes usam este envio falso em vez do `web-push`. */
   readonly pushSender?: PushSender;
+  readonly bcb?: FakeBcb;
 }
 
 export function buildTestApp(
@@ -61,6 +63,7 @@ export function buildTestApp(
     database,
     logStream,
     pluggySdk: options.pluggySdk ?? new FakePluggySdk(loadPluggyFixtures()),
+    fetch: (options.bcb ?? new FakeBcb()).fetch,
     now: options.now,
     pushSender: options.pushSender,
   });

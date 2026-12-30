@@ -8,6 +8,7 @@ import {
   goalLinks,
   goals,
   investments,
+  marketIndices,
   transactions,
 } from '../../src/db/schema.js';
 import {
@@ -157,6 +158,37 @@ describe('database constraints', () => {
       const stored = await db.select().from(investments);
       // Assert
       expect(stored).toHaveLength(2);
+    });
+
+    it.each([0, -1])(
+      'should_reject_the_investment_when_the_applied_amount_is_%i',
+      async (appliedCents) => {
+        // Arrange / Act
+        const insert = insertManualInvestment(db, { appliedCents });
+        // Assert
+        await expect(insert).rejects.toMatchObject({ cause: { code: CHECK_VIOLATION } });
+      },
+    );
+  });
+
+  describe('market indices', () => {
+    it('should_reject_the_second_value_when_the_index_already_has_the_day', async () => {
+      // Arrange
+      const cdi = { code: 'CDI', date: '2026-12-24', percent: 0.050788 };
+      await db.insert(marketIndices).values(cdi);
+      // Act
+      const secondInsert = db.insert(marketIndices).values(cdi);
+      // Assert
+      await expect(secondInsert).rejects.toMatchObject({ cause: { code: UNIQUE_VIOLATION } });
+    });
+
+    it('should_reject_an_unknown_code_when_the_index_is_inserted', async () => {
+      // Arrange
+      const igpm = { code: 'IGPM', date: '2026-12-01', percent: 0.5 };
+      // Act
+      const insert = db.insert(marketIndices).values(igpm);
+      // Assert
+      await expect(insert).rejects.toMatchObject({ cause: { code: CHECK_VIOLATION } });
     });
   });
 

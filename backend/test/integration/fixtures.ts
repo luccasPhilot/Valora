@@ -9,6 +9,7 @@ import {
   connections,
   investments,
   investmentSnapshots,
+  marketIndices,
 } from '../../src/db/schema.js';
 
 export async function insertAccount(db: Db): Promise<string> {
@@ -159,6 +160,11 @@ export async function insertManualInvestment(
     .returning({ id: investments.id });
   if (!investment) throw new Error('Fixture: posição manual não foi criada');
   return investment.id;
+}
+
+/** Um CDI de 13,65% ao ano, como o Banco Central publica: a taxa de um dia. */
+export async function insertDailyCdi(db: Db): Promise<void> {
+  await db.insert(marketIndices).values({ code: 'CDI', date: '2026-11-13', percent: 0.050788 });
 }
 
 export async function insertAccountSnapshot(

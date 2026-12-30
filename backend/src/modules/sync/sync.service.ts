@@ -6,6 +6,7 @@ import type {
   ConnectionsRepository,
 } from '../connections/connections.repository.js';
 import type { InvestmentsService } from '../investments/investments.service.js';
+import type { MarketIndicesService } from '../market-indices/market-indices.service.js';
 import type { FundedPosition } from './investments.repository.js';
 import type { ItemConnectionState } from './item-status.js';
 import {
@@ -71,6 +72,8 @@ export interface SyncServiceDependencies {
   readonly unitOfWork: SyncUnitOfWork;
   readonly alerts: Pick<AlertEvaluator, 'evaluateAll'>;
   readonly manualInvestments: Pick<InvestmentsService, 'snapshotManualPositions'>;
+  /** Índices do Banco Central. O `refresh` nunca rejeita: cada falha vira só uma linha no log. */
+  readonly marketIndices: Pick<MarketIndicesService, 'refresh'>;
   /** Avisa por push quando a caixa "Para revisar" enche; sem ele, ninguém é avisado. */
   readonly reviewInboxNotifier?: { notifyReviewInboxIfFull(): Promise<void> };
   readonly logger: SyncLogger;
@@ -236,6 +239,7 @@ export class SyncService {
     try {
       const itemsOutcome = await this.syncAllItems(itemIds);
       await this.snapshotManualInvestments();
+      await this.deps.marketIndices.refresh();
       return await this.evaluateAlerts(itemsOutcome);
     } catch (error) {
       this.deps.logger.error({ errorType: errorTypeOf(error) }, 'sync failed unexpectedly');
@@ -272,7 +276,7 @@ export class SyncService {
     }
   }
 
-  /** Passo 7: avalia os alertas com o resultado de qualquer sincronização. Falhar aqui só deixa o rastro nas estatísticas. */
+  /** Avalia os alertas com o resultado de qualquer sincronização. Falhar aqui só deixa o rastro nas estatísticas. */
   private async evaluateAlerts(outcome: SyncRunOutcome): Promise<SyncRunOutcome> {
     try {
       await this.deps.alerts.evaluateAll();

@@ -15,6 +15,7 @@ async function main(): Promise<void> {
     config,
     database,
     pluggySdk: createPluggySdk(config),
+    fetch: globalThis.fetch,
   });
   const seedResult = await categorySeedService.run();
   if (seedResult.categoriesCreated > 0) app.log.info(seedResult, 'default categories created');
