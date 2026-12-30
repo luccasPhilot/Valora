@@ -204,9 +204,22 @@ Um mês sem orçamento pode copiar o do mês anterior com uma ação na tela.
 | `subtype` | text | subtipo do Pluggy (`CDB`, `TREASURY`, `MULTIMARKET_FUND`...); pode ser nulo. A migration preencheu as linhas antigas com `raw->>'subtype'` |
 | `balance_cents` | bigint | posição atual |
 | `balance_updated_on` | date | só na posição manual: o dia do último valor informado |
+| `applied_cents` | bigint | valor aplicado, sempre maior que zero (`CHECK` `investments_applied_positive_check`). Usado também na posição manual |
+| `gross_cents` | bigint | valor bruto, antes dos impostos |
+| `income_tax_cents`, `iof_cents` | bigint | imposto de renda e IOF que já saíram do bruto, positivos: `gross_cents − income_tax_cents − iof_cents = balance_cents`, com até 2 centavos de arredondamento e, no Tesouro, uma possível taxa de custódia |
+| `indexer` | text | indexador da taxa contratada, com o código do Pluggy (`CDI`, `SELIC`, `IPCA`, `IGPM`...); nulo num prefixado. Usado também na posição manual (`CDI` ou `IPCA`) |
+| `indexer_percent` | numeric | quanto do indexador: `110` é 110% do CDI. Usado também na posição manual |
+| `fixed_annual_percent` | numeric | taxa fixa ao ano, sozinha (prefixado) ou somada ao indexador (`IPCA + 7,45%`). Usada também na posição manual |
+| `last_twelve_months_percent` | numeric | rentabilidade dos últimos 12 meses; só os fundos trazem |
+| `purchase_date` | date | data da compra como o banco informa. Pode vir errada: só é mostrada, nunca entra em conta |
+| `due_date` | date | vencimento. Usado também na posição manual |
+| `issuer_name` | text | emissor do título |
+| `pays_coupon` | boolean | se o título paga juros no caminho |
 | `raw` | jsonb | nulo na posição manual |
 | `created_at` | timestamptz | quando a posição entrou no Valora; as anteriores à migration ficaram com a data dela. Usado no alerta de 31/12 sem foto |
 | `updated_at` | timestamptz | |
+
+**Rentabilidade:** de `applied_cents` a `pays_coupon`, nulo quer dizer "não informado", nunca zero. Nas posições do banco, a sincronização grava o que chega ([o que chega de verdade](02-open-finance.md#rentabilidade-dos-investimentos)), e um campo em formato inesperado vira nulo sem recusar o investimento. A posição manual usa só o valor aplicado, a taxa e o vencimento, que você digita. Os percentuais ficam como se escreve (`12.5` é 12,5%). A taxa ao ano e o ganho não são gravados: são calculados na leitura. A migration `0019_add_investment_returns` preencheu as posições antigas a partir do `raw`; nas de um banco com os valores mantidos, o bruto e os impostos ficaram nulos, porque o `raw` delas já diz que tudo foi resgatado.
 
 **Posição que sumiu = posição zerada, só com coleta completa.** Quando o Pluggy diz que a coleta de investimentos do item terminou (`UPDATED` com `executionStatus = SUCCESS`, ou `PARTIAL_SUCCESS` com `statusDetail.investments.isUpdated = true`) e um investimento deixou de vir (resgatado e removido), a sincronização grava `balance_cents = 0` nele e a foto do dia `0`, desde que a resposta traga ao menos um investimento com saldo. Numa coleta parcial ou em andamento, a posição ausente fica como estava, sem foto do dia. Sem isso o último saldo ficaria somando para sempre. Se o investimento voltar, o upsert restaura a posição. Banco com erro não tem investimentos alterados.
 
@@ -221,7 +234,23 @@ Um mês sem orçamento pode copiar o do mês anterior com uma ação na tela.
 | `investment_id` | uuid | → `investments` |
 | `date` | date | |
 | `balance_cents` | bigint | |
+| `applied_cents` | bigint | valor aplicado naquele dia; também nas posições manuais |
+| `gross_cents` | bigint | valor bruto naquele dia |
+| `unit_price` | numeric(20,8) | cota ou preço de uma unidade, em reais. É um preço com até 8 casas, não um valor para somar: por isso não é centavos, e a API não o expõe |
 | | | chave primária: (`investment_id`, `date`) |
+
+O valor aplicado, o bruto e o preço são nulos nas fotos anteriores à migration `0019` e no que o banco não informa. Nenhuma tela os lê ainda: são a base da rentabilidade mês a mês, e o dia que não é guardado não volta. Uma posição zerada grava a foto sem valor aplicado nem preço, senão ela pareceria uma perda de 100%.
+
+**`market_indices`**: índices públicos do Banco Central, atualizados a cada sincronização ([passo 8](03-arquitetura.md#sincronização)).
+
+| Coluna | Tipo | Observação |
+|---|---|---|
+| `code` | text | `CDI`, `SELIC` ou `IPCA` |
+| `date` | date | o dia útil, no CDI e na Selic; o dia 1 do mês, no IPCA |
+| `percent` | numeric(12,8) | a variação do período, como o Banco Central publica: % ao dia no CDI e na Selic, % ao mês no IPCA |
+| | | chave primária: (`code`, `date`) |
+
+Gravar de novo a mesma data atualiza a linha. As taxas ao ano e em 12 meses são calculadas na leitura (`market-rates.ts`); sem dias ou meses suficientes, a taxa é nula, nunca zero.
 
 **`sync_runs`**: histórico das sincronizações.
 

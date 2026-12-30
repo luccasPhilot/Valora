@@ -80,7 +80,7 @@ Se uma skill sugerir algo diferente (outra paleta, outra fonte, rosca colorida p
    - Transação manual (`source = 'manual'`) pode ser editada e excluída por inteiro e a sincronização nunca a altera nem apaga.
    - Numa transação do Open Finance, só a categoria, a nota e as etiquetas são editáveis.
    - Possível duplicata entre manual e Open Finance é sugerida; **nunca juntar sozinho**.
-   - Posição manual de investimento (`investments.source = 'manual'`): valor informado em reais, editável e excluível por inteira. A sincronização nunca a altera nem zera, e grava a foto diária dela. Não é carteira com saldo, não busca cotação e não calcula rentabilidade ([regras](docs/01-produto.md#posições-manuais)).
+   - Posição manual de investimento (`investments.source = 'manual'`): valor informado em reais, editável e excluível por inteira. Pode ter valor aplicado, taxa e vencimento, opcionais e também digitados: com eles, mostra quanto rende por ano e quanto já rendeu. O valor atual é sempre o digitado, nunca calculado pela taxa. A sincronização nunca a altera nem zera, e grava a foto diária dela. Não é carteira com saldo e não busca cotação ([regras](docs/01-produto.md#posições-manuais)).
 10. **Sem IA conversacional.** Funcionalidade nova vira tela ou regra, não pergunta a um modelo.
 11. **Um único usuário.** Sem multiusuário, sem cadastro, sem tela de login na v1.
 
@@ -116,9 +116,9 @@ Se uma skill sugerir algo diferente (outra paleta, outra fonte, rosca colorida p
 - **Valores:**
   - receita em `positive` com `+`;
   - despesa na cor normal com `−` (U+2212);
-  - vermelho (`destructive`) só para estouro, erro e saldo negativo.
-- **Gastos por categoria** são uma lista de barras numa cor só. Categorias não têm cor. Nada de rosca colorida por categoria.
-- **Paleta de gráficos:** use os slots em ordem, sem pular. Texto nunca na cor da série.
+  - vermelho (`destructive`) só para estouro, erro, saldo negativo e investimento que rendeu negativo.
+- **Gastos por categoria** são uma lista de barras numa cor só. Categorias não têm cor. Nada de rosca colorida por categoria. [Gráfico circular](docs/06-design-system.md#gráfico-circular) só na composição dos investimentos.
+- **Paleta de gráficos:** use os slots em ordem, sem pular (o gráfico circular tem a ordem dele). Texto nunca na cor da série.
 - **Estados:** toda tela tem carregando (skeleton), vazio e erro. Funcionalidade não pronta usa o selo "Demonstração", nunca dado falso parecendo real.
 - **Formatação** de moeda, datas e percentuais só pelas funções de `frontend/src/lib`, sempre em pt-BR e `America/Sao_Paulo`.
 - **Ao mudar uma cor,** recalcule o contraste e atualize as tabelas do Design System.

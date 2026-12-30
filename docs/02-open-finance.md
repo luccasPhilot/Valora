@@ -83,6 +83,30 @@ A página do Meu Pluggy avisa que alguns conectores de corretoras e bancos de in
 - previdência e seguros, que ficam em outro sistema, o Open Insurance (SUSEP);
 - instituições pequenas que não participam do Open Finance (investimentos delas também entram como posição manual).
 
+### Rentabilidade dos investimentos
+
+O que chega de verdade, conferido em 28/12/2026 no backup de produção, só com contagens: 23 posições de renda fixa e 4 de fundos com saldo no Valora. Não havia ações, FIIs nem ETFs para conferir.
+
+| O que é | Campos do Pluggy | Renda fixa | Fundos |
+|---|---|---|---|
+| Valor aplicado | `amountOriginal` | em todas | não vem |
+| Valor bruto, IR e IOF | `amount`, `taxes`, `taxes2` | em todas as 18 que o banco mandou com saldo | no único que o banco mandou com saldo |
+| Taxa contratada | `rate`, `rateType`, `fixedAnnualRate` | em todas: 21 em CDI, uma em Selic e uma em IPCA mais taxa fixa | não vem |
+| Rentabilidade de 12 meses | `lastTwelveMonthsRate` | não vem | em todos |
+| Compra e vencimento | `purchaseDate`, `dueDate` | em todas | não vêm |
+| Emissor | `issuer` | em 21 | não vem |
+| Juros no caminho | `couponPayment` | em 3, e uma paga | não vem |
+| Cota ou preço unitário | `value` | em todas | em todos |
+| Ganho, taxa ao ano e rentabilidade do mês | `amountProfit`, `annualRate`, `lastMonthRate` | não vêm | não vêm |
+
+As outras 8 (5 de renda fixa e 3 fundos) estavam com os [valores mantidos](#atualização-e-limites): o banco as mandou como resgatadas, com os valores em zero.
+
+- **`balance` é o valor líquido:** `amount − taxes − taxes2 = balance`, com até 2 centavos de arredondamento. Num Tesouro IPCA+ já sobrou 0,17%, que deve ser a taxa de custódia da B3; a tela mostra a sobra como "Outros descontos".
+- **Zero em `amountOriginal`, `rate` ou `fixedAnnualRate` quer dizer "não informado"** e vira nulo no Valora.
+- **A data da compra pode vir errada:** um CDB dizia ter 18 dias e tinha ganho de mais de um ano. O Valora só mostra a data e nunca a usa em conta.
+- **O percentual do CDI entra na taxa do dia.** Com essa conta e o CDI oficial, o ganho informado bateu em 18 de 20 CDBs.
+- **A rentabilidade de 12 meses dos fundos pode sumir:** a documentação do Pluggy diz que ela não vem pelo Open Finance. A tela funciona sem ela.
+
 ## Atualização e limites
 
 Os dados não chegam em tempo real. Quem recebe consulta quando quer, e cada tipo de dado tem um limite mensal de consultas por CPF. Os números abaixo são da documentação da Belvo, não do regulador:

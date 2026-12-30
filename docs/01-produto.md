@@ -69,7 +69,8 @@ Quando um banco sai do Meu Pluggy (ou o id dele sai do `PLUGGY_ITEM_IDS`), ele n
 | **Parcelamentos** | Todas as compras parceladas: o que falta pagar, o comprometido por mês de fatura, o limite ocupado em cada cartão e o detalhe de cada compra, parcela por parcela ([regras](#parcelamentos)) | v2 |
 | **Alertas** | Cobrança duplicada, assinatura nova, orçamento perto do limite ou estourado, conexão com banco caída | v2 |
 | **Investimentos** | Posição de cada investimento e o total | v3 |
-| | Investimentos manuais: INCO, Binance e corretoras fora do Open Finance, com valor informado à mão ([regras](#posições-manuais)) | v3 |
+| | Rentabilidade: quanto a carteira e cada posição rendem por ano, quanto já renderam e o detalhe de cada posição ([regras](#rentabilidade)) | v3 |
+| | Investimentos manuais: INCO, Binance e corretoras fora do Open Finance, com valor informado à mão e, se você quiser, valor aplicado, taxa e vencimento ([regras](#posições-manuais)) | v3 |
 | | Patrimônio no topo da tela: contas + investimentos − dívida nos cartões, a variação no mês e a evolução mês a mês ([regras](#patrimônio)) | v3 |
 | **Relatórios** | Evolução financeira, histórico de receitas e despesas, análise por categoria, evolução do patrimônio, todos com período e "Ver em tabela" ([regras](#relatórios)) | v3 |
 
@@ -227,22 +228,44 @@ A tela **Investimentos** mostra a posição de cada investimento dos seus bancos
 
 - **O que entra:** as posições de bancos **ativos** e todas as posições manuais (que não têm banco para arquivar). Um banco arquivado sai da tela e do total, mas as fotos dele continuam guardadas ([regras](#remover-um-banco-do-valora)).
 - **Agrupamento:** pelo tipo do Pluggy: Renda fixa, Fundos, Ações, ETFs, Títulos e previdência, COE, Criptomoedas e Outros. O subtipo (CDB, Tesouro Direto, fundo multimercado...) e a instituição aparecem em cada linha.
-- **Percentuais:** a fatia de cada tipo e de cada posição no total, com uma casa decimal.
+- **Fatias:** um gráfico circular no cartão do total mostra quanto está em cada tipo, com o nome, o valor e o percentual. O botão "Tipo | Instituição" troca para a divisão por instituição. A fatia da instituição soma as posições dela de todos os tipos, do Open Finance e manuais. A de cada posição aparece no detalhe (na manual, no painel de edição) e em "Maiores posições". Uma casa decimal.
 - **Posições zeradas** (resgatadas, ou que o banco deixou de devolver) ficam fora da lista e aparecem só como "N posições zeradas não aparecem na lista".
 - **Banco que deixa de mandar os investimentos.** Se um banco tinha posições com saldo e, de repente, nenhuma vem com saldo (todas "resgatadas" de uma vez ou lista vazia), o mais provável é a conexão ter caído. O Valora mantém os últimos valores, não grava a foto do dia e avisa no topo da tela: "O Inter não enviou seus investimentos. Mostrando os valores de 25/12/2026." O aviso some quando o banco volta a mandar. Se o resgate foi real, o botão **"Resgatei tudo"** zera as posições daquele banco no Valora, depois de uma confirmação; nada é feito no banco. Resgatar só parte das posições entra na hora, sem aviso.
 - **Não é o saldo total:** o "Saldo total" do Início continua sendo só corrente e poupança. Investimentos entram no [patrimônio](#patrimônio).
-- **Não mostra rentabilidade.** O Valora guarda só a posição, e a variação dela mistura aporte e rendimento.
+
+### Rentabilidade
+
+Dois números, para a carteira e para cada posição. Os nomes são deste documento: na tela, o "a.a." e o "desde a aplicação" já dizem o que cada um é.
+
+- **"Rende por ano"** é a taxa ao ano de hoje, **bruta**, isto é, antes do imposto de renda. Sai da taxa contratada ("108% do CDI", "IPCA + 7,45%", "12,5% a.a.") e dos índices do Banco Central. Num título IPCA+, o IPCA é o dos últimos 12 meses.
+- **"Já rendeu"** é o valor atual menos o valor aplicado, em reais e em percentual. Conta **desde cada aplicação**, não só no ano: não volta a zero em janeiro. O valor que o banco manda já vem sem o imposto; numa posição manual, é o valor que você digitou.
+
+Regras:
+
+- **Na carteira,** "Rende por ano" é a média das taxas, em que cada posição pesa pelo saldo, com o equivalente em "% do CDI". "Já rendeu" soma as posições que têm valor aplicado.
+- **Cada número diz quanto da carteira entrou na conta** ("Considera 78% da carteira"). O aviso some quando é 100%. O que não dá para calcular não aparece, e nunca vira zero.
+- **Fora de "Rende por ano":** posição sem taxa contratada (os fundos do Open Finance e as criptomoedas), com vencimento já passado ou de um indexador que o Valora não busca (IGP-M, dólar, euro).
+- **Fora de "Já rendeu":** posição sem valor aplicado, como os fundos do Open Finance.
+- **Fundos do Open Finance** mostram a rentabilidade dos últimos 12 meses que o banco informa, comparada com o CDI do mesmo período (menos quando é negativa). É passado, não uma taxa, por isso fica fora da média da carteira.
+- **Perda aparece em vermelho,** com `−`: na posição, na carteira e nos 12 meses de um fundo.
+- **O ganho passado nunca vira taxa ao ano.** Um banco manda data de compra errada, um título recebe mais de um aporte, outro paga juros no caminho: anualizar o ganho daria um número sem sentido.
+- **A taxa muda com o CDI e o IPCA.** Cada sincronização busca os índices, e as taxas mudam junto. A tela mostra os dois, com a data de cada um. Se o Banco Central estiver fora do ar, valem os últimos guardados.
+- **Detalhe:** tocar numa posição do Open Finance abre um painel só de leitura com a taxa, a data da compra, o vencimento, o emissor e a conta por extenso: aplicado, rendimento bruto, imposto de renda, IOF e valor líquido. O que sobrar da conta, como a taxa de custódia do Tesouro, aparece como "Outros descontos". Num título que paga juros no caminho, o painel avisa que os juros já recebidos caíram na conta e não estão no rendimento.
+- **Não é promessa nem recomendação.** A taxa é a de hoje, e o Valora não sugere o que comprar ou resgatar. A comparação mês a mês com o CDI e o rendimento só do ano ainda não existem: a foto diária passou a guardar o que eles precisam.
 
 ### Posições manuais
 
 Para o que o Open Finance não traz: fundos da INCO, criptomoedas na Binance, corretoras sem conector no Meu Pluggy. O botão **"Adicionar investimento"** cadastra a posição; ela aparece na tela, no [patrimônio](#patrimônio) e pode ser vinculada a uma [meta](#meta-vinculada).
 
 - **O que você informa:** nome, instituição (texto livre), tipo (Renda fixa, Fundos, Ações, ETFs, Criptomoedas ou Outros) e o **valor atual em reais**. Não há cotação, quantidade nem conversão de moeda: se for cripto, informe quanto vale em reais hoje.
-- **Atualizar o valor** é feito à mão, quando você quiser. A linha mostra o selo "Manual" e "Atualizado em dd/mm/aaaa". Passados **30 dias** sem atualizar, a linha diz "Desatualizado" em texto, na cor normal (vermelho é só para estouro, erro e saldo negativo).
+- **Rendimento (opcional):** o **valor aplicado** (a soma do que você colocou), a **taxa** do contrato (% do CDI, CDI +, IPCA + ou prefixada) e o **vencimento**. Com a taxa, a posição entra em "Rende por ano"; com o valor aplicado, em "Já rendeu" ([regras](#rentabilidade)). A taxa nunca muda o valor atual, que continua sendo o que você digitou.
+- **Oferta que paga juros ou devolve parcelas no caminho:** deixe o valor aplicado em branco. O que você já recebeu saiu da posição, então a conta mostraria um ganho menor que o real, ou até uma perda. A taxa continua valendo.
+- **Vencimento passado:** a linha diz "Venceu em", e a posição sai de "Rende por ano". O valor continua no total até você decidir: se o dinheiro já caiu na sua conta, encerre a posição, senão ele conta duas vezes; se o prazo foi prorrogado, mude a data.
+- **Atualizar o valor** é feito à mão, quando você quiser. A linha mostra o selo "Manual" e "Atualizado em dd/mm/aaaa". Passados **30 dias** sem atualizar, a linha diz "Desatualizado" em texto, na cor normal: não é erro nem perda.
 - **Encerrar a posição** zera o valor e guarda o histórico; ela sai da lista e passa a contar em "N posições zeradas", por isso a tela pede confirmação. **Excluir** apaga a posição, as fotos dela e os vínculos com metas (a meta e os aportes ficam); a tela pede confirmação e avisa que o histórico sai do patrimônio.
 - **Foto diária:** cada sincronização grava a foto do dia de todas as posições manuais, repetindo o último valor informado, **mesmo que algum banco tenha falhado**. Sem isso a posição sairia do patrimônio depois de 7 dias.
 - **A sincronização nunca altera, zera nem apaga** uma posição manual.
-- **Sem histórico retroativo:** a curva do patrimônio começa no dia em que a posição foi cadastrada. Quem entra no meio do mês aparece na variação do mês como aumento, porque o Valora não separa aporte de rendimento.
+- **Sem histórico retroativo:** a curva do patrimônio começa no dia em que a posição foi cadastrada. Quem entra no meio do mês aparece na variação do mês como aumento, porque a variação do patrimônio não separa aporte de rendimento.
 - **Não é uma carteira de dinheiro com saldo** ([fora do escopo](#fora-do-escopo)): é só a posição de um investimento que já existe em outra instituição.
 
 ## Patrimônio
