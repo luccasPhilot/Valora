@@ -24,6 +24,7 @@ import {
 import { normalizeAmount, toAccountType, toCents, toLastDigits } from './pluggy-normalization.js';
 import type { PluggySdk } from './pluggy-sdk.js';
 import type {
+  InvestmentReturnFields,
   SyncedAccount,
   SyncedCreditCardBill,
   SyncedInvestment,
@@ -68,9 +69,11 @@ function parseOrThrow<T>(schema: z.ZodType<T>, payload: unknown, resource: strin
   throw new PluggyResponseError(resource, [...new Set(issuePaths)]);
 }
 
+function optionalCents(amount: number | null | undefined): number | null {
+  return amount === null || amount === undefined ? null : toCents(amount);
+}
+
 function toSyncedAccount(account: PluggyAccount, raw: unknown): SyncedAccount {
-  const optionalCents = (amount: number | null | undefined) =>
-    amount === null || amount === undefined ? null : toCents(amount);
   return {
     pluggyAccountId: account.id,
     type: toAccountType(account.type, account.subtype),
@@ -85,10 +88,11 @@ function toSyncedAccount(account: PluggyAccount, raw: unknown): SyncedAccount {
 
 // A mesma compra vem ora só com o dia (meia-noite UTC), ora com a hora, até em parcelas diferentes
 // dela. Só com o dia, vale o dia escrito: em São Paulo ele viraria o anterior e separaria as parcelas.
-function toPurchaseDate(purchasedAt: Date | null | undefined): string | null {
-  if (!purchasedAt) return null;
-  const isDayOnly = purchasedAt.getTime() % MS_PER_DAY === 0;
-  return isDayOnly ? toCalendarDate(purchasedAt) : toSaoPauloDate(purchasedAt);
+// A compra e o vencimento dos investimentos seguem a mesma regra.
+function toLocalDay(instant: Date | null | undefined): string | null {
+  if (!instant) return null;
+  const isDayOnly = instant.getTime() % MS_PER_DAY === 0;
+  return isDayOnly ? toCalendarDate(instant) : toSaoPauloDate(instant);
 }
 
 function toSyncedTransaction(transaction: PluggyTransaction, raw: unknown): SyncedTransaction {
@@ -103,8 +107,27 @@ function toSyncedTransaction(transaction: PluggyTransaction, raw: unknown): Sync
     pluggyCategory: transaction.category ?? null,
     installmentNumber: transaction.creditCardMetadata?.installmentNumber ?? null,
     installmentTotal: transaction.creditCardMetadata?.totalInstallments ?? null,
-    purchaseDate: toPurchaseDate(transaction.creditCardMetadata?.purchaseDate),
+    purchaseDate: toLocalDay(transaction.creditCardMetadata?.purchaseDate),
     raw,
+  };
+}
+
+// Zero em `amountOriginal`, `rate` e `fixedAnnualRate` é como o banco diz que o título não tem o dado.
+function toReturnFields(investment: PluggyInvestment): InvestmentReturnFields {
+  const appliedCents = optionalCents(investment.amountOriginal) ?? 0;
+  return {
+    appliedCents: appliedCents > 0 ? appliedCents : null,
+    grossCents: optionalCents(investment.amount),
+    incomeTaxCents: optionalCents(investment.taxes),
+    iofCents: optionalCents(investment.taxes2),
+    indexer: investment.rate === 0 ? null : investment.rateType || null,
+    indexerPercent: investment.rate || null,
+    fixedAnnualPercent: investment.fixedAnnualRate || null,
+    lastTwelveMonthsPercent: investment.lastTwelveMonthsRate ?? null,
+    purchaseDate: toLocalDay(investment.purchaseDate),
+    dueDate: toLocalDay(investment.dueDate),
+    issuerName: investment.issuer?.trim() || null,
+    paysCoupon: investment.couponPayment?.hasCoupon ?? null,
   };
 }
 
@@ -115,6 +138,8 @@ function toSyncedInvestment(investment: PluggyInvestment, raw: unknown): SyncedI
     type: investment.type,
     subtype: investment.subtype ?? null,
     balanceCents: toCents(investment.balance),
+    ...toReturnFields(investment),
+    unitPrice: investment.value ?? null,
     raw,
   };
 }

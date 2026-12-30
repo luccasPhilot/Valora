@@ -107,6 +107,125 @@ describe('subtipo do investimento', () => {
   });
 });
 
+describe('campos de rentabilidade', () => {
+  const RETURNS = {
+    amountOriginal: 9000,
+    amount: 10100,
+    taxes: 200,
+    taxes2: 0,
+    balance: 9900,
+    rate: 108,
+    rateType: 'CDI',
+    value: 1.12,
+    dueDate: '2029-03-15T03:00:00.000Z',
+  };
+
+  /** O CDB do teste passa a vir com `fields` no Pluggy. */
+  function setInvestmentFields(investmentId: string, fields: Record<string, unknown>): void {
+    const target = fixtureOf(harness.fixtures, 'item-1').investments.find(
+      ({ id }) => id === investmentId,
+    );
+    Object.assign(target ?? {}, fields);
+  }
+
+  async function storedInvestment(investmentId: string) {
+    const position = (await investmentsOfItem('item-1')).find(
+      ({ pluggyInvestmentId }) => pluggyInvestmentId === investmentId,
+    );
+    return { position, snapshots: await snapshotsOf(position?.id ?? '') };
+  }
+
+  it('should_save_the_fields_in_the_position_and_in_the_snapshot_when_the_bank_sends_them', async () => {
+    // Arrange
+    const investmentId = firstFundedInvestmentId('item-1');
+    setInvestmentFields(investmentId, RETURNS);
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const { position, snapshots } = await storedInvestment(investmentId);
+    expect(position).toMatchObject({
+      balanceCents: 990000,
+      appliedCents: 900000,
+      grossCents: 1010000,
+      incomeTaxCents: 20000,
+      iofCents: 0,
+      indexer: 'CDI',
+      indexerPercent: 108,
+      dueDate: '2029-03-15',
+    });
+    expect(snapshots).toEqual([
+      expect.objectContaining({
+        date: todayInSaoPaulo(harness.clock.now),
+        balanceCents: 990000,
+        appliedCents: 900000,
+        grossCents: 1010000,
+        unitPrice: 1.12,
+      }),
+    ]);
+  });
+
+  it('should_replace_the_stored_fields_when_the_bank_sends_other_values', async () => {
+    // Arrange
+    const investmentId = firstFundedInvestmentId('item-1');
+    setInvestmentFields(investmentId, RETURNS);
+    await runSync(harness.syncService);
+    setInvestmentFields(investmentId, { amount: 10200, rate: 110, value: 1.13, dueDate: null });
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const { position, snapshots } = await storedInvestment(investmentId);
+    expect(position).toMatchObject({ grossCents: 1020000, indexerPercent: 110, dueDate: null });
+    expect(snapshots).toEqual([expect.objectContaining({ grossCents: 1020000, unitPrice: 1.13 })]);
+  });
+
+  it('should_leave_the_applied_amount_null_when_the_bank_sends_zero', async () => {
+    // Arrange
+    const investmentId = firstFundedInvestmentId('item-1');
+    setInvestmentFields(investmentId, { ...RETURNS, amountOriginal: 0 });
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const { position, snapshots } = await storedInvestment(investmentId);
+    expect(position?.appliedCents).toBeNull();
+    expect(snapshots).toEqual([expect.objectContaining({ appliedCents: null })]);
+  });
+
+  it('should_save_the_position_and_finish_the_bank_when_the_rate_comes_in_another_format', async () => {
+    // Arrange
+    const investmentId = firstFundedInvestmentId('item-1');
+    setInvestmentFields(investmentId, { ...RETURNS, rate: '108%' });
+    // Act
+    const run = await runSync(harness.syncService);
+    // Assert
+    const { position, snapshots } = await storedInvestment(investmentId);
+    expect({ status: run.status, percent: position?.indexerPercent, snapshots }).toEqual({
+      status: 'success',
+      percent: null,
+      snapshots: [expect.objectContaining({ balanceCents: 990000, appliedCents: 900000 })],
+    });
+  });
+
+  it('should_save_the_snapshot_without_applied_amount_nor_price_when_the_position_vanishes', async () => {
+    // Arrange
+    const investmentId = firstFundedInvestmentId('item-1');
+    setInvestmentFields(investmentId, RETURNS);
+    await runSync(harness.syncService);
+    removeInvestment('item-1', investmentId);
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    const { snapshots } = await storedInvestment(investmentId);
+    expect(snapshots).toEqual([
+      expect.objectContaining({
+        balanceCents: 0,
+        appliedCents: null,
+        grossCents: 0,
+        unitPrice: null,
+      }),
+    ]);
+  });
+});
+
 describe('investimento que sumiu da resposta do banco', () => {
   it('should_zero_the_position_and_save_a_zero_snapshot_when_the_bank_stops_returning_it', async () => {
     // Arrange
