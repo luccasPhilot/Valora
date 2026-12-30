@@ -84,6 +84,8 @@ const heldConnectionSchema = z.object({
   connectionId: z.uuid(),
   institutionName: z.string(),
   /** AAAA-MM-DD dos valores mostrados: o último dia em que o banco mandou investimentos com saldo. */
+  /** Quantos investimentos do banco não vieram e estão com o valor antigo. */
+  positionsCount: z.int().positive(),
   valuesDate: z.iso.date(),
 });
 

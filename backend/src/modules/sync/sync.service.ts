@@ -7,7 +7,7 @@ import type {
 } from '../connections/connections.repository.js';
 import type { InvestmentsService } from '../investments/investments.service.js';
 import type { MarketIndicesService } from '../market-indices/market-indices.service.js';
-import type { FundedPosition } from './investments.repository.js';
+import { planInvestments } from './investments-plan.js';
 import type { ItemConnectionState } from './item-status.js';
 import {
   matchVanishedPending,
@@ -534,58 +534,22 @@ interface InvestmentsSave {
 }
 
 /**
- * Um banco que tinha saldo e não manda nenhum investimento com saldo quase nunca foi todo resgatado:
- * em geral a conexão caiu. Nesse caso os valores são mantidos até o banco voltar ou o usuário confirmar.
- * A conexão é sempre gravada antes das posições, na mesma ordem da confirmação do resgate.
+ * A regra de manter ou zerar está em `planInvestments`. A conexão é travada antes das posições, na
+ * mesma ordem da confirmação do resgate.
  */
-function saveInvestments(repositories: ItemRepositories, save: InvestmentsSave): Promise<number> {
-  const hasFundedInvestment = save.data.investments.some(({ balanceCents }) => balanceCents !== 0);
-  return hasFundedInvestment
-    ? saveFundedInvestments(repositories, save)
-    : holdFundedInvestments(repositories, save);
-}
-
-/** Zera o que sumiu só com coleta completa: numa parcial, a ausência não quer dizer resgate. */
-async function saveFundedInvestments(
-  repositories: ItemRepositories,
+async function saveInvestments(
+  { connections, investments }: ItemRepositories,
   { connectionId, overview, data, today }: InvestmentsSave,
 ): Promise<number> {
-  await repositories.connections.releaseInvestments(connectionId);
-  const investmentCount = await repositories.investments.upsertWithSnapshots(
-    connectionId,
-    data.investments,
-    today,
-  );
-  if (overview.investmentsCollection === 'complete') {
-    const returnedIds = data.investments.map(({ pluggyInvestmentId }) => pluggyInvestmentId);
-    await repositories.investments.zeroVanishedWithSnapshots(connectionId, returnedIds, today);
-  }
-  return investmentCount;
-}
-
-/** Mantém as posições com saldo, sem foto do dia, e grava só as que já estavam em zero. */
-async function holdFundedInvestments(
-  repositories: ItemRepositories,
-  { connectionId, overview, data, today }: InvestmentsSave,
-): Promise<number> {
-  // Lista vazia de uma coleta que não terminou não diz nada sobre os investimentos.
-  if (data.investments.length === 0 && overview.investmentsCollection === 'incomplete') return 0;
-  const funded = await repositories.investments.findFunded(connectionId);
-  if (funded.length === 0) {
-    await repositories.connections.releaseInvestments(connectionId);
-  } else {
-    await repositories.connections.holdInvestments(connectionId, valuesDateOf(funded, today));
-  }
-  const heldIds = new Set(funded.map(({ pluggyInvestmentId }) => pluggyInvestmentId));
-  const alreadyZeroed = data.investments.filter(
-    ({ pluggyInvestmentId }) => !heldIds.has(pluggyInvestmentId),
-  );
-  return repositories.investments.upsertWithSnapshots(connectionId, alreadyZeroed, today);
-}
-
-function valuesDateOf(positions: readonly FundedPosition[], today: string): string {
-  const dates = positions.flatMap(({ lastSnapshotDate }) => lastSnapshotDate ?? []);
-  return dates.sort().at(-1) ?? today;
+  await connections.lock(connectionId);
+  const plan = planInvestments({
+    stored: await investments.findStored(connectionId),
+    returned: data.investments,
+    isCollectionComplete: overview.investmentsCollection === 'complete',
+  });
+  await investments.hold(plan.toHoldIds, today);
+  await investments.zeroWithSnapshots(plan.toZeroIds, today);
+  return investments.upsertWithSnapshots(connectionId, plan.toSave, today);
 }
 
 async function saveBills(

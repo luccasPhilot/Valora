@@ -13,6 +13,21 @@ import { useConfirmRedemption, useInvestments } from './investments-queries';
 const REDEEMED_LABEL = 'Resgatei tudo';
 const REDEMPTION_ERROR_MESSAGE = 'Não foi possível confirmar o resgate. Tente de novo.';
 
+function noticeText({ institutionName, positionsCount, valuesDate }: HeldConnection): string {
+  const day = formatDate(valuesDate);
+  return positionsCount === 1
+    ? `1 investimento do ${institutionName} não veio. Mostrando o valor de ${day}.`
+    : `${String(positionsCount)} investimentos do ${institutionName} não vieram. Mostrando os valores de ${day}.`;
+}
+
+function redemptionText({ institutionName, positionsCount }: HeldConnection): string {
+  const zeroed =
+    positionsCount === 1
+      ? 'O investimento que não veio vai a zero no Valora.'
+      : `Os ${String(positionsCount)} investimentos que não vieram vão a zero no Valora.`;
+  return `${zeroed} Os outros do ${institutionName} continuam. Nada é feito no banco, e o histórico continua na evolução do patrimônio.`;
+}
+
 interface HeldBannerProps {
   connection: HeldConnection;
   onRedeemed: () => void;
@@ -26,10 +41,7 @@ function HeldBanner({ connection, onRedeemed }: HeldBannerProps) {
     >
       <History className="size-5 shrink-0" aria-hidden="true" />
       {/* A largura mínima faz o botão descer para a linha de baixo em vez de espremer o texto. */}
-      <p className="min-w-40 flex-1">
-        O {connection.institutionName} não enviou seus investimentos. Mostrando os valores de{' '}
-        {formatDate(connection.valuesDate)}.
-      </p>
+      <p className="min-w-40 flex-1">{noticeText(connection)}</p>
       <Button
         type="button"
         variant="outline"
@@ -55,7 +67,7 @@ function useRedemption() {
         setTarget(null);
         showNotice({
           tone: 'success',
-          message: `Investimentos do ${target.institutionName} zerados`,
+          message: `Investimentos mantidos do ${target.institutionName} zerados`,
         });
       },
     });
@@ -98,7 +110,7 @@ export function HeldInvestments() {
           if (!isOpen) redemption.cancel();
         }}
         title={`Resgatou tudo do ${redemption.target?.institutionName ?? 'banco'}?`}
-        description="As posições deste banco vão a zero no Valora. Nada é feito no banco, e o histórico continua na evolução do patrimônio."
+        description={redemption.target ? redemptionText(redemption.target) : ''}
         confirmLabel={REDEEMED_LABEL}
         confirmVariant="default"
         isPending={redemption.isPending}

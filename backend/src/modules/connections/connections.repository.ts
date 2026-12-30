@@ -102,22 +102,13 @@ export class ConnectionsRepository {
       .where(eq(connections.id, connectionId));
   }
 
-  /** Marca o dia dos valores mantidos. Se o banco já está marcado, a primeira data continua. */
-  async holdInvestments(connectionId: string, valuesDate: string): Promise<void> {
+  /** Trava a linha até o fim da transação: a sincronização e a confirmação do resgate não se cruzam. */
+  async lock(connectionId: string): Promise<void> {
     await this.db
-      .update(connections)
-      .set({
-        investmentsHeldFrom: sql`coalesce(${connections.investmentsHeldFrom}, ${valuesDate}::date)`,
-        updatedAt: new Date(),
-      })
-      .where(eq(connections.id, connectionId));
-  }
-
-  async releaseInvestments(connectionId: string): Promise<void> {
-    await this.db
-      .update(connections)
-      .set({ investmentsHeldFrom: null, updatedAt: new Date() })
-      .where(and(eq(connections.id, connectionId), isNotNull(connections.investmentsHeldFrom)));
+      .select({ id: connections.id })
+      .from(connections)
+      .where(eq(connections.id, connectionId))
+      .for('update');
   }
 
   async markSynced(connectionId: string, update: ConnectionSyncUpdate): Promise<void> {

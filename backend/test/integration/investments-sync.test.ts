@@ -383,8 +383,12 @@ describe('banco que deixa de mandar investimentos com saldo', () => {
     }
   }
 
+  /** O dia dos valores mantidos, igual em todas as posições com saldo do banco; nulo = nenhuma. */
   async function heldFrom(pluggyItemId: string): Promise<string | null> {
-    return (await connectionOf(harness.database, pluggyItemId)).investmentsHeldFrom;
+    const funded = (await investmentsOfItem(pluggyItemId)).filter((row) => row.balanceCents !== 0);
+    const days = [...new Set(funded.map((row) => row.heldFrom))];
+    if (days.length > 1) throw new Error(`Teste: marcas diferentes em ${pluggyItemId}`);
+    return days[0] ?? null;
   }
 
   async function balancesById(pluggyItemId: string): Promise<Record<string, number>> {
@@ -402,6 +406,22 @@ describe('banco que deixa de mandar investimentos com saldo', () => {
     }
     return Object.fromEntries(entries);
   }
+
+  async function fundedTodaySnapshots(pluggyItemId: string): Promise<Record<string, number>> {
+    const snapshots = Object.entries(await todaySnapshots(pluggyItemId));
+    return Object.fromEntries(snapshots.filter(([, balanceCents]) => balanceCents !== 0));
+  }
+
+  function fundedInvestmentOf(pluggyItemId: string) {
+    const fundedId = firstFundedInvestmentId(pluggyItemId);
+    const funded = fixtureOf(harness.fixtures, pluggyItemId).investments.find(
+      ({ id }) => id === fundedId,
+    );
+    if (!funded) throw new Error(`Teste: investimento ${fundedId} não existe`);
+    return funded;
+  }
+
+  const BOUGHT_LATER = { purchaseDate: '2026-12-22T03:00:00.000Z' };
 
   // Um título já resgatado no item-1, além dos que têm saldo.
   function addRedeemedInvestment(): string {
@@ -465,6 +485,35 @@ describe('banco que deixa de mandar investimentos com saldo', () => {
     expect(await balancesById('item-1')).toEqual(before);
     expect(await todaySnapshots('item-1')).toEqual({});
     expect(await heldFrom('item-1')).toBe(lastGoodDay);
+  });
+
+  // O que o Pluggy mandou do Inter em 29/12/2026.
+  it('should_keep_the_old_positions_for_days_when_a_new_one_comes_with_everything_redeemed', async () => {
+    // Arrange
+    await runSync(harness.syncService);
+    const before = await balancesById('item-1');
+    const lastGoodDay = todayInSaoPaulo(harness.clock.now);
+    const newId = 'bought-meanwhile';
+    const newInvestment = { ...fundedInvestmentOf('item-1'), id: newId, ...BOUGHT_LATER };
+    withdrawEverything('item-1');
+    fixtureOf(harness.fixtures, 'item-1').investments.push(newInvestment);
+    const expectedNew = { [newId]: Math.round(newInvestment.balance * 100) };
+    advanceOneDay();
+    await runSync(harness.syncService);
+    advanceOneDay();
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(await balancesById('item-1')).toEqual({ ...before, ...expectedNew });
+    expect(await fundedTodaySnapshots('item-1')).toEqual(expectedNew);
+    const marks = (await investmentsOfItem('item-1')).map((row) => [
+      row.pluggyInvestmentId,
+      row.heldFrom,
+    ]);
+    const isKept = (id: string) => (before[id] ?? 0) !== 0;
+    expect(Object.fromEntries(marks)).toEqual(
+      Object.fromEntries(marks.map(([id]) => [id, isKept(id ?? '') ? lastGoodDay : null])),
+    );
   });
 
   it('should_keep_the_first_date_when_the_bank_stays_empty_for_days', async () => {
@@ -537,7 +586,8 @@ describe('banco que deixa de mandar investimentos com saldo', () => {
     await runSync(harness.syncService);
     const totalOf = (balances: Record<string, number>) =>
       Object.values(balances).reduce((sum, balance) => sum + balance, 0);
-    const before = totalOf(await balancesById('item-1'));
+    const oldBalances = await balancesById('item-1');
+    const before = totalOf(oldBalances);
     const fixture = fixtureOf(harness.fixtures, 'item-1');
     const original = fixture.investments;
     fixture.investments = [];
@@ -548,6 +598,27 @@ describe('banco que deixa de mandar investimentos com saldo', () => {
     // Assert
     expect(totalOf(await balancesById('item-1'))).toBe(before);
     expect(await heldFrom('item-1')).toBeNull();
+    const zeroed = Object.fromEntries(Object.keys(oldBalances).map((id) => [id, 0]));
+    expect(await todaySnapshots('item-1')).toMatchObject(zeroed);
+  });
+
+  it('should_zero_only_the_redeemed_position_when_the_others_came_back_after_a_hold', async () => {
+    // Arrange
+    await runSync(harness.syncService);
+    const fixture = fixtureOf(harness.fixtures, 'item-1');
+    const original = fixture.investments;
+    fixture.investments = [];
+    advanceOneDay();
+    await runSync(harness.syncService);
+    fixture.investments = original;
+    await runSync(harness.syncService);
+    const redeemedId = firstFundedInvestmentId('item-1');
+    const before = await balancesById('item-1');
+    removeInvestment('item-1', redeemedId);
+    // Act
+    await runSync(harness.syncService);
+    // Assert
+    expect(await balancesById('item-1')).toEqual({ ...before, [redeemedId]: 0 });
   });
 
   it('should_ask_for_the_december_31_snapshot_when_the_positions_are_held', async () => {

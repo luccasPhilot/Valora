@@ -49,8 +49,6 @@ export const connections = pgTable(
     archivedAt: timestamptz('archived_at'),
     // Vencimento do consentimento informado pelo Pluggy na última leitura do item; nulo se não veio.
     consentExpiresAt: timestamptz('consent_expires_at'),
-    // Dia dos valores mantidos quando o banco deixou de mandar investimentos com saldo; nulo = nenhum.
-    investmentsHeldFrom: day('investments_held_from'),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   },
@@ -354,6 +352,8 @@ export const investments = pgTable(
     balanceCents: cents('balance_cents').notNull(),
     // Só em posição manual: o dia do último valor informado.
     balanceUpdatedOn: day('balance_updated_on'),
+    // Dia do valor mantido quando o banco deixou de mandar esta posição com saldo; nulo = não mantido.
+    heldFrom: day('held_from'),
     // Rentabilidade: o que o banco manda ou, na posição manual, o que o usuário digitou (só o
     // aplicado, a taxa e o vencimento). Nulo = não informado, nunca zero.
     appliedCents: cents('applied_cents'),

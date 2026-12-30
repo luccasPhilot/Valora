@@ -17,11 +17,12 @@ import { Component as InvestmentsPage } from './investments-page';
 
 const CONNECTION_ID = '00000000-0000-4000-8000-000000000001';
 const REDEMPTION_ROUTE = `POST /api/v1/connections/${CONNECTION_ID}/investments-redemption`;
-const NOTICE_TEXT = 'O Inter não enviou seus investimentos. Mostrando os valores de 19/12/2026.';
+const NOTICE_TEXT = '8 investimentos do Inter não vieram. Mostrando os valores de 25/12/2026.';
 const HELD_INTER = {
   connectionId: CONNECTION_ID,
   institutionName: 'Inter',
-  valuesDate: '2026-12-19',
+  positionsCount: 8,
+  valuesDate: '2026-12-25',
 };
 const FIXED_INCOME = {
   type: 'FIXED_INCOME',
@@ -86,6 +87,32 @@ describe('HeldInvestments', () => {
     );
   });
 
+  it('should_use_the_singular_when_only_one_investment_is_missing', async () => {
+    // Arrange
+    const heldConnections = [{ ...HELD_INTER, positionsCount: 1 }];
+    renderPage({
+      'GET /api/v1/investments': () => Response.json({ ...HELD_OVERVIEW, heldConnections }),
+    });
+    // Act
+    const dialog = await openConfirmation();
+    // Assert
+    expect(
+      screen.getByText('1 investimento do Inter não veio. Mostrando o valor de 25/12/2026.'),
+    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('O investimento que não veio vai a zero no Valora.');
+  });
+
+  it('should_say_how_many_go_to_zero_and_that_the_others_stay_when_asking_to_confirm', async () => {
+    // Arrange
+    renderPage({ 'GET /api/v1/investments': () => Response.json(HELD_OVERVIEW) });
+    // Act
+    const dialog = await openConfirmation();
+    // Assert
+    expect(dialog).toHaveTextContent(
+      'Os 8 investimentos que não vieram vão a zero no Valora. Os outros do Inter continuam.',
+    );
+  });
+
   it('should_not_show_the_notice_when_every_bank_sent_its_investments', async () => {
     // Arrange
     // Act
@@ -112,7 +139,7 @@ describe('HeldInvestments', () => {
     // Act
     await userEvent.click(within(dialog).getByRole('button', { name: 'Resgatei tudo' }));
     // Assert
-    expect(await screen.findByText('Investimentos do Inter zerados')).toBeInTheDocument();
+    expect(await screen.findByText('Investimentos mantidos do Inter zerados')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(NOTICE_TEXT)).not.toBeInTheDocument());
     expect(screen.queryByText('CDB Inter')).not.toBeInTheDocument();
   });

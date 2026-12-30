@@ -212,6 +212,15 @@ describe('invalidationsAfter', () => {
     expect(names).toEqual(['dashboard', 'goals', 'investments', 'net-worth']);
   });
 
+  it('should_also_refresh_the_banks_when_the_redemption_is_confirmed', () => {
+    // Arrange
+    const change = 'investments-redemption';
+    // Act
+    const names = invalidatedNames(change);
+    // Assert
+    expect(names).toEqual(['connections', 'dashboard', 'goals', 'investments', 'net-worth']);
+  });
+
   it('should_refresh_accounts_home_net_worth_projection_and_data_health_when_accounts_change', () => {
     // Arrange
     const change = 'accounts';
