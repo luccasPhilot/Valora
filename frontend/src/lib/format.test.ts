@@ -17,6 +17,7 @@ import {
   formatMonthName,
   formatMonthYear,
   formatPercent,
+  formatRate,
   formatSignedCurrency,
   formatSignedPercent,
   formatSpreadsheetAmount,
@@ -126,6 +127,20 @@ describe('formatPercent', () => {
     const text = formatPercent(ratio);
     // Assert
     expect(text).toBe('12,5%');
+  });
+});
+
+describe('formatRate', () => {
+  it.each([
+    [0.0745, '7,45%'],
+    [0.05, '5%'],
+    [0.1482, '14,82%'],
+    [1.08, '108%'],
+  ])('should_keep_up_to_two_decimals_when_the_ratio_is_%d', (ratio, expected) => {
+    // Arrange & Act
+    const text = formatRate(ratio);
+    // Assert
+    expect(text).toBe(expected);
   });
 });
 

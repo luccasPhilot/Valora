@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import { type FormEvent, useId, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { FormPanel } from '@/components/form-panel';
 import { useHideValues } from '@/components/hide-values-provider';
@@ -9,14 +10,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type {
+  InvestmentGain,
   ManualInvestmentChanges,
   ManualInvestmentInput,
   ManualInvestmentType,
 } from '@/lib/api/investments';
 import { describedBy } from '@/lib/described-by';
+import { formatPercent } from '@/lib/format';
 import { HIDDEN_AMOUNT_HINT } from '@/lib/hidden-amount';
 import { OFFLINE_ACTION_HINT, useIsOffline } from '@/lib/pwa/connectivity';
 
+import { FieldError } from './field-error';
 import {
   EMPTY_FORM_VALUES,
   formValuesOf,
@@ -24,18 +28,22 @@ import {
   type ManualInvestmentErrors,
   type ManualInvestmentFormValues,
   MAX_TEXT_LENGTH,
+  type StoredManualInvestment,
   toCreateInput,
   toEditChanges,
   validateCreate,
   validateEdit,
 } from './manual-investment-values';
+import { ManualReturnsFields } from './manual-returns-fields';
 
-export interface EditableInvestment {
+const FULL_PERCENT = 100;
+
+export interface EditableInvestment extends StoredManualInvestment {
   readonly id: string;
-  readonly name: string;
-  readonly institutionName: string;
-  readonly type: string;
-  readonly balanceCents: number;
+  /** A fatia da carteira, de 0 a 100. */
+  readonly percent: number;
+  /** Quanto já rendeu; nulo sem valor aplicado. */
+  readonly gain: InvestmentGain | null;
   /** "Atualizado em 10/11/2026", já pronto para mostrar. */
   readonly updateText: string;
 }
@@ -57,28 +65,29 @@ interface ManualInvestmentPanelProps {
   onDismiss: () => void;
 }
 
-function FieldError({ id, message }: { id: string; message: string | undefined }) {
-  if (!message) return null;
-  return (
-    <p id={id} role="alert" className="text-sm text-destructive">
-      {message}
-    </p>
-  );
-}
-
 interface FormProps {
   target: ManualInvestmentPanelTarget;
   isSaving: boolean;
+  saveErrorMessage: string | null;
   onCreate: (input: ManualInvestmentInput) => void;
   onUpdate: (id: string, changes: ManualInvestmentChanges) => void;
 }
 
-function ManualInvestmentForm({ target, isSaving, onCreate, onUpdate }: FormProps) {
+function ManualInvestmentForm({
+  target,
+  isSaving,
+  saveErrorMessage,
+  onCreate,
+  onUpdate,
+}: FormProps) {
   const fieldId = useId();
   const isOffline = useIsOffline();
   const { areValuesHidden } = useHideValues();
   const isCreating = target.kind === 'create';
-  const initial = isCreating ? EMPTY_FORM_VALUES : formValuesOf(target.investment, areValuesHidden);
+  // Guardado ao abrir: é com ele que se compara o que mudou, mesmo que "Ocultar valores" mude depois.
+  const [initial] = useState<ManualInvestmentFormValues>(() =>
+    target.kind === 'create' ? EMPTY_FORM_VALUES : formValuesOf(target.investment, areValuesHidden),
+  );
   const [values, setValues] = useState<ManualInvestmentFormValues>(initial);
   const [errors, setErrors] = useState<ManualInvestmentErrors>({});
 
@@ -90,8 +99,12 @@ function ManualInvestmentForm({ target, isSaving, onCreate, onUpdate }: FormProp
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextErrors = isCreating ? validateCreate(values) : validateEdit(values);
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    // Na hora, para o campo já estar marcado quando recebe o foco: ele pode estar fora da vista.
+    flushSync(() => setErrors(nextErrors));
+    if (Object.keys(nextErrors).length > 0) {
+      event.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
     if (target.kind === 'create') {
       onCreate(toCreateInput(values));
       return;
@@ -100,8 +113,17 @@ function ManualInvestmentForm({ target, isSaving, onCreate, onUpdate }: FormProp
   }
 
   const valueLabel = isCreating ? 'Valor atual' : 'Atualizar valor';
+  // O rendimento é o dos valores salvos: some enquanto um deles está sendo trocado.
+  const areAmountsUntouched =
+    values.digits === initial.digits && values.appliedDigits === initial.appliedDigits;
+  const savedGain = target.kind === 'edit' ? target.investment.gain : null;
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-5">
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      // A margem de rolagem impede que o campo com foco fique atrás do rodapé fixo.
+      className="space-y-5 [&_input]:scroll-mb-28 [&_select]:scroll-mb-28"
+    >
       <div className="space-y-2">
         <Label htmlFor={`${fieldId}-balance`}>{valueLabel}</Label>
         <MoneyInput
@@ -160,14 +182,31 @@ function ManualInvestmentForm({ target, isSaving, onCreate, onUpdate }: FormProp
         value={values.type}
         onChange={(type) => change({ type })}
       />
-      <Button
-        type="submit"
-        className="w-full"
-        disabled={isSaving || isOffline}
-        title={isOffline ? OFFLINE_ACTION_HINT : undefined}
-      >
-        {isCreating ? 'Adicionar investimento' : 'Salvar'}
-      </Button>
+      <ManualReturnsFields
+        fieldId={fieldId}
+        values={values}
+        rateError={errors.rate}
+        gain={areAmountsUntouched ? savedGain : null}
+        isAppliedHidden={!isCreating && areValuesHidden}
+        onChange={change}
+      />
+      {/* O formulário passa da altura da tela: o botão fica preso no rodapé, à mão para atualizar só o
+          valor. No celular o rodapé cobre também a área segura, senão o texto passaria por baixo dele. */}
+      <div className="sticky bottom-0 -mx-4 space-y-2 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:-bottom-[env(safe-area-inset-bottom)] lg:-bottom-6 lg:-mx-6 lg:bg-popover lg:px-6 lg:py-4">
+        {saveErrorMessage ? (
+          <p role="alert" className="text-sm text-destructive">
+            {saveErrorMessage}
+          </p>
+        ) : null}
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={isSaving || isOffline}
+          title={isOffline ? OFFLINE_ACTION_HINT : undefined}
+        >
+          {isCreating ? 'Adicionar investimento' : 'Salvar'}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -212,6 +251,10 @@ function EditActions({ investment, isSaving, onClose, onRemove }: EditActionsPro
   );
 }
 
+function describeEdited({ institutionName, percent }: EditableInvestment): string {
+  return `${institutionName} · ${formatPercent(percent / FULL_PERCENT)} da carteira`;
+}
+
 /** Painel da posição manual: cadastra uma nova ou atualiza, encerra e exclui uma existente. */
 export function ManualInvestmentPanel({
   target,
@@ -233,10 +276,11 @@ export function ManualInvestmentPanel({
       title={target?.kind === 'edit' ? target.investment.name : 'Novo investimento'}
       description={
         target?.kind === 'edit'
-          ? target.investment.institutionName
+          ? describeEdited(target.investment)
           : 'Para o que não chega pelo Open Finance: INCO, Binance, outras corretoras'
       }
       focusOnOpenSelector='[data-autofocus="true"]'
+      shouldReturnFocusOnClose
     >
       {target ? (
         <div className="space-y-5">
@@ -245,14 +289,10 @@ export function ManualInvestmentPanel({
             key={target.kind === 'edit' ? target.investment.id : 'create'}
             target={target}
             isSaving={isSaving}
+            saveErrorMessage={saveErrorMessage}
             onCreate={onCreate}
             onUpdate={onUpdate}
           />
-          {saveErrorMessage ? (
-            <p role="alert" className="text-sm text-destructive">
-              {saveErrorMessage}
-            </p>
-          ) : null}
           {!isCreating && target.kind === 'edit' ? (
             <EditActions
               investment={target.investment}

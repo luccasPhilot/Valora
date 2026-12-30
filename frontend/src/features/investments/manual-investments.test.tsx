@@ -7,6 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HideValuesButton } from '@/components/hide-values-button';
 import { HideValuesProvider } from '@/components/hide-values-provider';
 
+import {
+  NO_MARKET_RATES,
+  NO_PORTFOLIO_RETURNS,
+  NO_POSITION_RETURNS,
+} from '../../../test/helpers/investments';
 import { netWorthRoute } from '../../../test/helpers/net-worth';
 import { errorResponse, type RouteHandler, stubRoutes } from '../../../test/helpers/stub-routes';
 import { Component as InvestmentsPage } from './investments-page';
@@ -25,6 +30,7 @@ function item(overrides: Record<string, unknown>) {
     institutionName: 'Nubank',
     source: 'open_finance',
     balanceUpdatedOn: null,
+    ...NO_POSITION_RETURNS,
     ...overrides,
   };
 }
@@ -51,7 +57,13 @@ const FUNDS = { type: 'MUTUAL_FUND', totalCents: 2_500_000, percent: 80, items: 
 function overview(groups: unknown[], closedCount = 0) {
   return () =>
     Response.json({
-      totals: { totalCents: 2_600_000, positionsCount: groups.length, closedCount },
+      totals: {
+        totalCents: 2_600_000,
+        positionsCount: groups.length,
+        closedCount,
+        ...NO_PORTFOLIO_RETURNS,
+      },
+      marketRates: NO_MARKET_RATES,
       groups,
       heldConnections: [],
     });
@@ -65,6 +77,9 @@ const SAVED_FUND = {
   balanceCents: 2_500_000,
   source: 'manual',
   balanceUpdatedOn: '2026-11-15',
+  appliedCents: null,
+  contractedRate: null,
+  dueDate: null,
 };
 
 function stubInvestmentRoutes(routes: Record<string, RouteHandler>) {
@@ -124,7 +139,8 @@ describe('lista com posições manuais', () => {
     // Act
     renderPage();
     // Assert
-    expect(await screen.findByText('Atualizado em 01/10/2026 · Desatualizado')).toBeVisible();
+    expect(await screen.findByText('Atualizado em 01/10/2026')).toBeVisible();
+    expect(screen.getByText('Desatualizado')).not.toHaveClass('text-destructive');
   });
 
   it('should_not_say_desatualizado_when_the_update_is_recent', async () => {
@@ -137,14 +153,17 @@ describe('lista com posições manuais', () => {
     expect(screen.queryByText(/Desatualizado/)).toBeNull();
   });
 
-  it('should_not_open_any_panel_when_the_position_comes_from_open_finance', async () => {
+  it('should_open_a_detail_with_no_action_but_closing_when_the_position_comes_from_open_finance', async () => {
     // Arrange
     stubInvestmentRoutes({ 'GET /api/v1/investments': overview([FIXED_INCOME, FUNDS]) });
-    // Act
     renderPage();
+    // Act
+    await userEvent.click(await screen.findByRole('button', { name: /^CDB Liquidez/ }));
     // Assert
-    await screen.findByRole('region', { name: 'Renda fixa' });
-    expect(screen.queryByRole('button', { name: 'Editar CDB Liquidez' })).toBeNull();
+    const detail = await screen.findByRole('dialog', { name: 'CDB Liquidez' });
+    const actions = within(detail).getAllByRole('button');
+    expect(actions.map(({ textContent }) => textContent)).toEqual(['Fechar']);
+    expect(within(detail).queryByRole('textbox')).toBeNull();
   });
 
   it('should_show_the_add_button_when_there_are_investments', async () => {
@@ -190,6 +209,9 @@ describe('adicionar investimento', () => {
         institutionName: 'INCO',
         type: 'MUTUAL_FUND',
         balanceCents: 2_500_000,
+        appliedCents: null,
+        contractedRate: null,
+        dueDate: null,
       }),
     );
   });

@@ -24,6 +24,11 @@ export function toEditable(position: RankedPosition, today: string): EditableInv
     institutionName: position.institutionName,
     type: position.type,
     balanceCents: position.balanceCents,
+    appliedCents: position.appliedCents,
+    contractedRate: position.contractedRate,
+    dueDate: position.dueDate,
+    percent: position.percent,
+    gain: position.gain,
     updateText: describeManualUpdate(position.balanceUpdatedOn, today).text,
   };
 }

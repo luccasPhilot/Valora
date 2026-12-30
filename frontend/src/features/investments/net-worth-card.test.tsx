@@ -7,6 +7,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { HideValuesButton } from '@/components/hide-values-button';
 import { HideValuesProvider } from '@/components/hide-values-provider';
 
+import {
+  NO_MARKET_RATES,
+  NO_PORTFOLIO_RETURNS,
+  NO_POSITION_RETURNS,
+} from '../../../test/helpers/investments';
 import { netWorthBody, point } from '../../../test/helpers/net-worth';
 import { errorResponse, stubRoutes } from '../../../test/helpers/stub-routes';
 import { Component as InvestmentsPage } from './investments-page';
@@ -252,7 +257,13 @@ describe('NetWorthCard — estados', () => {
       'GET /api/v1/net-worth': () => errorResponse(500, 'INTERNAL_ERROR'),
       'GET /api/v1/investments': () =>
         Response.json({
-          totals: { totalCents: 50000, positionsCount: 1, closedCount: 0 },
+          totals: {
+            totalCents: 50000,
+            positionsCount: 1,
+            closedCount: 0,
+            ...NO_PORTFOLIO_RETURNS,
+          },
+          marketRates: NO_MARKET_RATES,
           heldConnections: [],
           groups: [
             {
@@ -269,6 +280,7 @@ describe('NetWorthCard — estados', () => {
                   institutionName: 'Nubank',
                   source: 'open_finance',
                   balanceUpdatedOn: null,
+                  ...NO_POSITION_RETURNS,
                 },
               ],
             },

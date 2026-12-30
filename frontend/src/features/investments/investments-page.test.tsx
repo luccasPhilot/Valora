@@ -7,6 +7,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { HideValuesButton } from '@/components/hide-values-button';
 import { HideValuesProvider } from '@/components/hide-values-provider';
 
+import {
+  NO_MARKET_RATES,
+  NO_PORTFOLIO_RETURNS,
+  NO_POSITION_RETURNS,
+} from '../../../test/helpers/investments';
 import { netWorthRoute } from '../../../test/helpers/net-worth';
 import { errorResponse, type RouteHandler, stubRoutes } from '../../../test/helpers/stub-routes';
 import { Component as InvestmentsPage } from './investments-page';
@@ -21,6 +26,7 @@ function item(id: number, overrides: Record<string, unknown> = {}) {
     institutionName: 'Nubank',
     source: 'open_finance',
     balanceUpdatedOn: null,
+    ...NO_POSITION_RETURNS,
     ...overrides,
   };
 }
@@ -41,10 +47,21 @@ const FUNDOS = {
   items: [item(3, { name: 'Fundo Multi', subtype: null, balanceCents: 50000, percent: 25 })],
 };
 
-function overview(groups: unknown[], totals: Record<string, number> = {}) {
+function overview(
+  groups: unknown[],
+  totals: Record<string, unknown> = {},
+  marketRates: Record<string, unknown> = NO_MARKET_RATES,
+) {
   return () =>
     Response.json({
-      totals: { totalCents: 200000, positionsCount: 3, closedCount: 0, ...totals },
+      totals: {
+        totalCents: 200000,
+        positionsCount: 3,
+        closedCount: 0,
+        ...NO_PORTFOLIO_RETURNS,
+        ...totals,
+      },
+      marketRates,
       groups,
       heldConnections: [],
     });
@@ -159,33 +176,41 @@ describe('InvestmentsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /ocultar/i }));
     // Assert
     expect(within(fixedIncome).queryByText('R$ 1.000,00')).not.toBeInTheDocument();
-    expect(within(fixedIncome).getByText('50%')).toBeVisible();
+    expect(within(fixedIncome).getByText('75% do total')).toBeVisible();
   });
 });
 
+function legendOf(card: HTMLElement) {
+  return within(card)
+    .getAllByRole('listitem')
+    .map((row) => row.textContent);
+}
+
 describe('InvestmentsPage hierarchy', () => {
-  it('should_describe_the_composition_bar_in_text_when_the_chart_is_shown', async () => {
+  it('should_show_one_chart_at_a_time_inside_the_total_card_when_the_user_switches_it', async () => {
     // Arrange
     stubInvestmentRoutes({ 'GET /api/v1/investments': overview([RENDA_FIXA, FUNDOS]) });
-    // Act
     renderPage();
+    const card = await screen.findByRole('region', { name: 'Investimentos' });
+    const chartBefore = within(card).getByRole('img').getAttribute('aria-label');
+    // Act
+    await userEvent.click(within(card).getByRole('radio', { name: 'Instituição' }));
     // Assert
-    const bar = await screen.findByRole('img', { name: /Composição por tipo/ });
-    expect(bar).toHaveAccessibleName('Composição por tipo: Renda fixa 75%, Fundos 25%');
+    expect(chartBefore).toBe('Composição por tipo: Renda fixa 75%, Fundos 25%');
+    expect(within(card).getByRole('img')).toHaveAccessibleName(
+      'Composição por instituição: Nubank 100%',
+    );
   });
 
-  it('should_list_the_legend_with_every_type_and_its_share_in_the_hero', async () => {
+  it('should_mask_the_reais_but_keep_the_shares_when_values_are_hidden', async () => {
     // Arrange
     stubInvestmentRoutes({ 'GET /api/v1/investments': overview([RENDA_FIXA, FUNDOS]) });
-    // Act
     renderPage();
+    const card = await screen.findByRole('region', { name: 'Investimentos' });
+    // Act
+    await userEvent.click(screen.getByRole('button', { name: /ocultar/i }));
     // Assert
-    const hero = await screen.findByRole('region', { name: 'Investimentos' });
-    expect(
-      within(hero)
-        .getAllByRole('listitem')
-        .map((row) => row.textContent),
-    ).toEqual(['Renda fixaR$ 1.500,00 75%', 'FundosR$ 500,00 25%']);
+    expect(legendOf(card)).toEqual(['Renda fixaR$ ••••75%', 'FundosR$ ••••25%']);
   });
 
   it('should_rank_the_largest_positions_across_all_types', async () => {
@@ -265,5 +290,18 @@ describe('InvestmentsPage states', () => {
     renderPage();
     // Assert
     expect(await screen.findByRole('button', { name: 'Tentar de novo' })).toBeVisible();
+  });
+
+  it('should_show_the_positions_when_the_retry_works', async () => {
+    // Arrange
+    const responses = [() => errorResponse(500, 'INTERNAL_ERROR'), overview([RENDA_FIXA])];
+    stubInvestmentRoutes({
+      'GET /api/v1/investments': () => (responses.shift() ?? overview([RENDA_FIXA]))(),
+    });
+    renderPage();
+    // Act
+    await userEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
+    // Assert
+    expect(await screen.findByRole('region', { name: 'Renda fixa' })).toBeVisible();
   });
 });

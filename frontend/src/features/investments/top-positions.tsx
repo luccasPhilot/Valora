@@ -2,14 +2,21 @@ import { ChartBarBig } from 'lucide-react';
 
 import { DataCard } from '@/components/cards/data-card';
 import { Money } from '@/components/money';
-import type { InvestmentGroup } from '@/lib/api/investments';
+import type { InvestmentGroup, InvestmentItem } from '@/lib/api/investments';
 import { formatPercent } from '@/lib/format';
 
-import { investmentSubtypeLabel } from './investment-labels';
+import { InlineTerms } from './inline-terms';
+import { describeContractedRate, describeOrigin } from './investment-labels';
 import { topPositions } from './investment-view';
 
 const TOP_COUNT = 5;
 const FULL_PERCENT = 100;
+
+function contextTerms(position: InvestmentItem): string[] {
+  const origin = describeOrigin(position);
+  if (position.contractedRate === null) return [origin];
+  return [origin, describeContractedRate(position.contractedRate)];
+}
 
 interface TopPositionsProps {
   groups: readonly InvestmentGroup[];
@@ -52,10 +59,8 @@ export function TopPositions({ groups }: TopPositionsProps) {
                   style={{ width: `${Math.max(0, position.percent)}%` }}
                 />
               </span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {position.subtype === null
-                  ? position.institutionName
-                  : `${investmentSubtypeLabel(position.subtype)} · ${position.institutionName}`}
+              <span className="block text-xs text-muted-foreground">
+                <InlineTerms terms={contextTerms(position)} />
               </span>
             </span>
           </li>
