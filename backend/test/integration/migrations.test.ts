@@ -23,6 +23,7 @@ const AUTO_REVIEW_MIGRATION = '0016_add_auto_review';
 const PURCHASE_DATE_MIGRATION = '0017_add_purchase_date';
 const HOLD_INVESTMENTS_MIGRATION = '0018_hold_vanished_investments';
 const INVESTMENT_RETURNS_MIGRATION = '0019_add_investment_returns';
+const HOLD_PER_POSITION_MIGRATION = '0020_hold_investments_per_position';
 const REVIEW_CHECK_DATABASE = 'review_migration_check';
 
 /** Cópia da pasta de migrations só até antes de `tag`, para montar um banco no estado anterior. */
@@ -39,6 +40,50 @@ function databaseUrlFor(databaseName: string): string {
   const url = new URL(inject('databaseUrl'));
   url.pathname = `/${databaseName}`;
   return url.toString();
+}
+
+type CheckDatabase = ReturnType<typeof createDatabase>;
+
+/** Cada banco com as posições: saldo atual e as fotos por dia. */
+interface SeededPosition {
+  readonly balance: number;
+  readonly snapshots: Readonly<Record<string, number>>;
+}
+type SeededBanks = Readonly<Record<string, Readonly<Record<string, SeededPosition>>>>;
+
+async function seedBanks({ db }: CheckDatabase, banks: SeededBanks): Promise<void> {
+  for (const [bank, positions] of Object.entries(banks)) {
+    await db.execute(sql`
+      insert into connections (pluggy_item_id, institution_name, archived_at)
+      values (${bank}, ${bank}, ${bank === 'arquivado' ? '2026-12-22' : null}::timestamptz)
+    `);
+    for (const [name, { balance, snapshots }] of Object.entries(positions)) {
+      await db.execute(sql`
+        with position as (
+          insert into investments (connection_id, pluggy_investment_id, name, type, balance_cents, raw)
+          select id, ${name}, ${name}, 'FIXED_INCOME', ${balance}, '{"status":"TOTAL_WITHDRAWAL"}'
+          from connections where pluggy_item_id = ${bank} returning id
+        )
+        insert into investment_snapshots (investment_id, date, balance_cents)
+        select position.id, entry.key::date, entry.value::bigint
+        from position, jsonb_each_text(${JSON.stringify(snapshots)}::jsonb) as entry
+      `);
+    }
+  }
+}
+
+async function positionsByName(checkDatabase: CheckDatabase) {
+  const result = await checkDatabase.db.execute<{
+    name: string;
+    balance: number;
+    snapshots: Record<string, number>;
+  }>(sql`
+    select i.name, i.balance_cents::int as balance, jsonb_object_agg(s.date::text, s.balance_cents) as snapshots
+    from investments i join investment_snapshots s on s.investment_id = i.id group by i.id
+  `);
+  return Object.fromEntries(
+    result.rows.map(({ name, balance, snapshots }) => [name, { balance, snapshots }]),
+  );
 }
 
 const TABLES = [
@@ -266,13 +311,7 @@ describe('migrations', () => {
   });
 
   describe('0018_hold_vanished_investments', () => {
-    /** Cada banco com as posições: saldo atual e as fotos por dia. */
-    interface SeededPosition {
-      readonly balance: number;
-      readonly snapshots: Readonly<Record<string, number>>;
-    }
-
-    const BANKS: Readonly<Record<string, Readonly<Record<string, SeededPosition>>>> = {
+    const BANKS: SeededBanks = {
       zerado: {
         a: { balance: 0, snapshots: { '2026-12-19': 100, '2026-12-20': 0, '2026-12-21': 0 } },
         b: { balance: 0, snapshots: { '2026-12-19': 200, '2026-12-20': 0, '2026-12-21': 0 } },
@@ -293,27 +332,9 @@ describe('migrations', () => {
       },
     };
 
-    async function seed(checkDatabase: ReturnType<typeof createDatabase>): Promise<void> {
-      const { db } = checkDatabase;
-      for (const [bank, positions] of Object.entries(BANKS)) {
-        await db.execute(sql`
-          insert into connections (pluggy_item_id, institution_name, archived_at)
-          values (${bank}, ${bank}, ${bank === 'arquivado' ? '2026-12-22' : null}::timestamptz)
-        `);
-        for (const [name, { balance, snapshots }] of Object.entries(positions)) {
-          await db.execute(sql`
-            with position as (
-              insert into investments (connection_id, pluggy_investment_id, name, type, balance_cents, raw)
-              select id, ${name}, ${name}, 'FIXED_INCOME', ${balance}, '{"status":"TOTAL_WITHDRAWAL"}'
-              from connections where pluggy_item_id = ${bank} returning id
-            )
-            insert into investment_snapshots (investment_id, date, balance_cents)
-            select position.id, entry.key::date, entry.value::bigint
-            from position, jsonb_each_text(${JSON.stringify(snapshots)}::jsonb) as entry
-          `);
-        }
-      }
-      await db.execute(sql`
+    async function seed(checkDatabase: CheckDatabase): Promise<void> {
+      await seedBanks(checkDatabase, BANKS);
+      await checkDatabase.db.execute(sql`
         with position as (
           insert into investments (source, institution_name, name, type, balance_cents, balance_updated_on)
           values ('manual', 'INCO', 'manual', 'MUTUAL_FUND', 0, '2026-12-20') returning id
@@ -324,23 +345,9 @@ describe('migrations', () => {
       `);
     }
 
-    async function positionsByName(checkDatabase: ReturnType<typeof createDatabase>) {
-      const result = await checkDatabase.db.execute<{
-        name: string;
-        balance: number;
-        snapshots: Record<string, number>;
-      }>(sql`
-        select i.name, i.balance_cents::int as balance, jsonb_object_agg(s.date::text, s.balance_cents) as snapshots
-        from investments i join investment_snapshots s on s.investment_id = i.id group by i.id
-      `);
-      return Object.fromEntries(
-        result.rows.map(({ name, balance, snapshots }) => [name, { balance, snapshots }]),
-      );
-    }
-
     async function heldBanks(checkDatabase: ReturnType<typeof createDatabase>) {
       const result = await checkDatabase.db.execute(
-        sql`select institution_name as bank, investments_held_from::text as day from connections where investments_held_from is not null`,
+        sql`select distinct c.institution_name as bank, i.held_from::text as day from investments i join connections c on c.id = i.connection_id where i.held_from is not null`,
       );
       return result.rows;
     }
@@ -453,6 +460,106 @@ describe('migrations', () => {
             unitPrice: null,
           });
         }
+      } finally {
+        await checkDatabase.pool.end();
+        rmSync(previousFolder, { recursive: true, force: true });
+        await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      }
+    });
+  });
+
+  describe('0020_hold_investments_per_position', () => {
+    const REDEMPTION_COLUMNS = { gross: 0, tax: 7, iof: 3 };
+    const NO_REDEMPTION_COLUMNS = { gross: null, tax: null, iof: null };
+    const BANKS: SeededBanks = {
+      zerado: {
+        a: {
+          balance: 0,
+          snapshots: { '2026-12-25': 100, '2026-12-29': 0, '2026-12-30': 0, '2026-12-31': 0 },
+        },
+        b: { balance: 0, snapshots: { '2026-12-25': 200, '2026-12-29': 0 } },
+        antiga: { balance: 0, snapshots: { '2026-12-01': 0, '2026-12-29': 0 } },
+        nova: { balance: 50, snapshots: { '2026-12-29': 50, '2026-12-30': 50 } },
+      },
+      uma_resgatada: {
+        c: { balance: 0, snapshots: { '2026-12-28': 300, '2026-12-29': 0 } },
+        d: { balance: 400, snapshots: { '2026-12-28': 400, '2026-12-29': 400 } },
+      },
+      uma_so: {
+        e: { balance: 0, snapshots: { '2026-12-29': 500, '2026-12-30': 0 } },
+      },
+      voltou: {
+        f: { balance: 610, snapshots: { '2026-12-25': 600, '2026-12-29': 0, '2026-12-30': 610 } },
+        g: { balance: 710, snapshots: { '2026-12-25': 700, '2026-12-29': 0, '2026-12-30': 710 } },
+      },
+      arquivado: {
+        h: { balance: 0, snapshots: { '2026-12-28': 800, '2026-12-29': 0 } },
+        i: { balance: 0, snapshots: { '2026-12-28': 900, '2026-12-29': 0 } },
+      },
+      ja_mantido: {
+        j: { balance: 1000, snapshots: { '2026-12-25': 1000 } },
+        k: { balance: 0, snapshots: { '2026-12-25': 0, '2026-12-29': 0 } },
+      },
+    };
+
+    async function seed(checkDatabase: CheckDatabase): Promise<void> {
+      await seedBanks(checkDatabase, BANKS);
+      await checkDatabase.db.execute(sql`
+        update connections set investments_held_from = '2026-12-25' where pluggy_item_id = 'ja_mantido'
+      `);
+      await checkDatabase.db.execute(sql`
+        update investments
+        set applied_cents = 90, gross_cents = 0, income_tax_cents = 7, iof_cents = 3,
+          due_date = '2028-12-01'
+      `);
+    }
+
+    async function detailsByName(checkDatabase: CheckDatabase) {
+      const rows = await checkDatabase.db.select().from(investments);
+      return Object.fromEntries(
+        rows.map((row) => [
+          row.name,
+          {
+            heldFrom: row.heldFrom,
+            applied: row.appliedCents,
+            dueDate: row.dueDate,
+            gross: row.grossCents,
+            tax: row.incomeTaxCents,
+            iof: row.iofCents,
+          },
+        ]),
+      );
+    }
+
+    it('should_restore_only_the_positions_zeroed_together_and_move_the_mark_to_the_positions', async () => {
+      // Arrange
+      await database.db.execute(sql.raw(`drop database if exists ${REVIEW_CHECK_DATABASE}`));
+      await database.db.execute(sql.raw(`create database ${REVIEW_CHECK_DATABASE}`));
+      const checkDatabase = createDatabase(databaseUrlFor(REVIEW_CHECK_DATABASE));
+      const previousFolder = migrationsFolderBefore(HOLD_PER_POSITION_MIGRATION);
+      try {
+        await migrate(checkDatabase.db, { migrationsFolder: previousFolder });
+        await seed(checkDatabase);
+        // Act
+        await runMigrations(checkDatabase.db);
+        // Assert
+        const unchanged = Object.assign({}, ...Object.values(BANKS));
+        expect(await positionsByName(checkDatabase)).toEqual({
+          ...unchanged,
+          a: { balance: 100, snapshots: { '2026-12-25': 100 } },
+          b: { balance: 200, snapshots: { '2026-12-25': 200 } },
+          f: { balance: 610, snapshots: { '2026-12-25': 600, '2026-12-30': 610 } },
+          g: { balance: 710, snapshots: { '2026-12-25': 700, '2026-12-30': 710 } },
+        });
+        const kept = { applied: 90, dueDate: '2028-12-01' };
+        const untouched = { ...kept, heldFrom: null, ...REDEMPTION_COLUMNS };
+        const restored = { ...kept, heldFrom: '2026-12-25', ...NO_REDEMPTION_COLUMNS };
+        expect(await detailsByName(checkDatabase)).toEqual({
+          ...Object.fromEntries(Object.keys(unchanged).map((name) => [name, untouched])),
+          a: restored,
+          b: restored,
+          j: { ...untouched, heldFrom: '2026-12-25' },
+        });
       } finally {
         await checkDatabase.pool.end();
         rmSync(previousFolder, { recursive: true, force: true });

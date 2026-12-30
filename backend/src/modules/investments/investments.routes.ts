@@ -140,6 +140,7 @@ const investmentsResponseSchema = z.object({
     z.object({
       connectionId: z.uuid(),
       institutionName: z.string(),
+      positionsCount: z.int().positive(),
       valuesDate: z.iso.date(),
     }),
   ),

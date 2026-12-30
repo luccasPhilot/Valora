@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { eq, isNotNull } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { connections, investments, investmentSnapshots } from '../../src/db/schema.js';
+import { investments, investmentSnapshots } from '../../src/db/schema.js';
 import { todayInSaoPaulo } from '../../src/shared/dates.js';
 import { buildTestApp, type TestApp } from '../helpers/test-app.js';
 import {
@@ -190,8 +190,14 @@ describe('bancos com valores mantidos', () => {
   const HELD_FROM = '2026-12-19';
   const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 
-  function insertHeldBank(institutionName = 'Inter'): Promise<string> {
-    return insertConnection(database.db, { institutionName, investmentsHeldFrom: HELD_FROM });
+  async function insertHeldPosition(
+    connectionId: string,
+    balanceCents: number,
+    heldFrom = HELD_FROM,
+  ): Promise<string> {
+    const investmentId = await insertInvestmentWith(database.db, connectionId, balanceCents);
+    await database.db.update(investments).set({ heldFrom }).where(eq(investments.id, investmentId));
+    return investmentId;
   }
 
   async function confirmRedemption(connectionId: string) {
@@ -210,16 +216,18 @@ describe('bancos com valores mantidos', () => {
     return row?.balanceCents;
   }
 
-  it('should_list_the_held_bank_and_keep_its_positions_in_the_total', async () => {
+  it('should_list_the_held_bank_with_the_oldest_day_and_keep_every_position_in_the_total', async () => {
     // Arrange
-    const connectionId = await insertHeldBank();
-    await insertInvestmentWith(database.db, connectionId, 500000);
+    const connectionId = await insertConnection(database.db, { institutionName: 'Inter' });
+    await insertHeldPosition(connectionId, 200000, '2026-12-22');
+    await insertHeldPosition(connectionId, 300000);
+    await insertInvestmentWith(database.db, connectionId, 50000);
     // Act
     const { body } = await getInvestments();
     // Assert
     expect({ held: body.heldConnections, total: body.totals.totalCents }).toEqual({
-      held: [{ connectionId, institutionName: 'Inter', valuesDate: HELD_FROM }],
-      total: 500000,
+      held: [{ connectionId, institutionName: 'Inter', positionsCount: 2, valuesDate: HELD_FROM }],
+      total: 550000,
     });
   });
 
@@ -235,8 +243,8 @@ describe('bancos com valores mantidos', () => {
 
   it('should_leave_the_held_bank_out_when_it_is_archived', async () => {
     // Arrange
-    const connectionId = await insertHeldBank();
-    await insertInvestmentWith(database.db, connectionId, 500000);
+    const connectionId = await insertConnection(database.db);
+    await insertHeldPosition(connectionId, 500000);
     await archiveConnection(database.db, connectionId, '2026-12-20T12:00:00Z');
     // Act
     const { body } = await getInvestments();
@@ -244,12 +252,13 @@ describe('bancos com valores mantidos', () => {
     expect(body.heldConnections).toEqual([]);
   });
 
-  it('should_zero_only_the_positions_of_the_bank_when_the_redemption_is_confirmed', async () => {
+  it('should_zero_only_the_held_positions_of_the_bank_when_the_redemption_is_confirmed', async () => {
     // Arrange
-    const connectionId = await insertHeldBank();
-    const otherBankId = await insertHeldBank('Santander');
-    const redeemedId = await insertInvestmentWith(database.db, connectionId, 500000);
-    const otherId = await insertInvestmentWith(database.db, otherBankId, 300000);
+    const connectionId = await insertConnection(database.db, { institutionName: 'Inter' });
+    const otherBankId = await insertConnection(database.db, { institutionName: 'Santander' });
+    const redeemedId = await insertHeldPosition(connectionId, 500000);
+    const newId = await insertInvestmentWith(database.db, connectionId, 70000);
+    const otherId = await insertHeldPosition(otherBankId, 300000);
     await insertInvestmentSnapshot(database.db, redeemedId, HELD_FROM, 500000);
     // Act
     const { status } = await confirmRedemption(connectionId);
@@ -263,21 +272,23 @@ describe('bancos com valores mantidos', () => {
       })
       .from(investmentSnapshots)
       .orderBy(investmentSnapshots.date);
-    const [bank] = await database.db
-      .select()
-      .from(connections)
-      .where(eq(connections.id, connectionId));
+    const stillHeld = await database.db
+      .select({ id: investments.id })
+      .from(investments)
+      .where(isNotNull(investments.heldFrom));
     expect({
       status,
       redeemed: await balanceOf(redeemedId),
+      new: await balanceOf(newId),
       other: await balanceOf(otherId),
-      heldFrom: bank?.investmentsHeldFrom,
+      stillHeld,
       snapshots,
     }).toEqual({
       status: 204,
       redeemed: 0,
+      new: 70000,
       other: 300000,
-      heldFrom: null,
+      stillHeld: [{ id: otherId }],
       snapshots: [
         { date: HELD_FROM, balanceCents: 500000, appliedCents: null, grossCents: null },
         {
@@ -314,8 +325,8 @@ describe('bancos com valores mantidos', () => {
 
   it('should_answer_not_found_when_the_connection_is_archived', async () => {
     // Arrange
-    const connectionId = await insertHeldBank();
-    const investmentId = await insertInvestmentWith(database.db, connectionId, 500000);
+    const connectionId = await insertConnection(database.db);
+    const investmentId = await insertHeldPosition(connectionId, 500000);
     await archiveConnection(database.db, connectionId, '2026-12-20T12:00:00Z');
     // Act
     const { status } = await confirmRedemption(connectionId);

@@ -1,7 +1,8 @@
-import { and, eq, max, ne, notInArray, sql } from 'drizzle-orm';
+import { eq, inArray, max, sql } from 'drizzle-orm';
 
 import type { DbExecutor } from '../../db/database.js';
 import { investments, investmentSnapshots } from '../../db/schema.js';
+import type { StoredPosition } from './investments-plan.js';
 import type { SyncedInvestment } from './sync.types.js';
 
 /** O que a resposta do banco troca numa posição já gravada. */
@@ -23,6 +24,8 @@ const UPDATED_FROM_BANK = {
   issuerName: sql`excluded.issuer_name`,
   paysCoupon: sql`excluded.pays_coupon`,
   raw: sql`excluded.raw`,
+  // O que é gravado veio do banco: deixa de ser um valor mantido.
+  heldFrom: null,
   updatedAt: sql`now()`,
 };
 
@@ -53,31 +56,52 @@ export class InvestmentsRepository {
     return savedRows.length;
   }
 
-  /** As posições do banco com saldo e o dia da foto mais recente de cada uma. */
-  async findFunded(connectionId: string): Promise<FundedPosition[]> {
+  /** Todas as posições do banco, inclusive as zeradas: uma que já existe não é nova. */
+  async findStored(connectionId: string): Promise<StoredPosition[]> {
     return this.db
       .select({
+        id: investments.id,
+        // Toda posição do Open Finance tem o id do Pluggy (`investments_source_shape_check`).
         pluggyInvestmentId: sql<string>`${investments.pluggyInvestmentId}`,
-        lastSnapshotDate: max(investmentSnapshots.date),
+        name: investments.name,
+        type: investments.type,
+        subtype: investments.subtype,
+        purchaseDate: investments.purchaseDate,
+        dueDate: investments.dueDate,
+        balanceCents: investments.balanceCents,
+        heldFrom: investments.heldFrom,
       })
       .from(investments)
-      .leftJoin(investmentSnapshots, eq(investmentSnapshots.investmentId, investments.id))
-      .where(and(eq(investments.connectionId, connectionId), ne(investments.balanceCents, 0)))
-      .groupBy(investments.id);
+      .where(eq(investments.connectionId, connectionId));
   }
 
-  /**
-   * O que o banco deixou de devolver numa coleta completa foi resgatado: a posição vai a zero, com
-   * a foto do dia, senão o último valor ficaria somando para sempre.
-   */
-  async zeroVanishedWithSnapshots(
-    connectionId: string,
-    returnedPluggyIds: readonly string[],
-    date: string,
-  ): Promise<void> {
-    const vanishedRows = await this.zeroVanished(connectionId, returnedPluggyIds);
-    const snapshots = vanishedRows.map(({ id }) => ({ id, ...VANISHED_SNAPSHOT }));
-    await this.saveSnapshots(snapshots, date);
+  /** Marca as posições como mantidas desde a última foto de cada uma. Os valores não mudam. */
+  async hold(ids: readonly string[], today: string): Promise<void> {
+    if (ids.length === 0) return;
+    const lastSnapshotDate = this.db
+      .select({ date: max(investmentSnapshots.date) })
+      .from(investmentSnapshots)
+      .where(eq(investmentSnapshots.investmentId, investments.id));
+    await this.db
+      .update(investments)
+      .set({
+        heldFrom: sql`coalesce((${lastSnapshotDate}), ${today}::date)`,
+        updatedAt: sql`now()`,
+      })
+      .where(inArray(investments.id, [...ids]));
+  }
+
+  /** O que foi resgatado vai a zero, com a foto do dia, senão o último valor somaria para sempre. */
+  async zeroWithSnapshots(ids: readonly string[], date: string): Promise<void> {
+    if (ids.length === 0) return;
+    await this.db
+      .update(investments)
+      .set({ balanceCents: 0, heldFrom: null, updatedAt: sql`now()` })
+      .where(inArray(investments.id, [...ids]));
+    await this.saveSnapshots(
+      ids.map((id) => ({ id, ...VANISHED_SNAPSHOT })),
+      date,
+    );
   }
 
   private async upsert(connectionId: string, syncedInvestments: readonly SyncedInvestment[]) {
@@ -100,29 +124,6 @@ export class InvestmentsRepository {
       });
   }
 
-  // Só as posições ainda com saldo: as que já estão em zero não têm o que mudar.
-  private async zeroVanished(
-    connectionId: string,
-    returnedPluggyIds: readonly string[],
-  ): Promise<{ readonly id: string }[]> {
-    const belongsToConnection = and(
-      eq(investments.connectionId, connectionId),
-      sql`${investments.balanceCents} <> 0`,
-    );
-    return this.db
-      .update(investments)
-      .set({ balanceCents: 0, updatedAt: sql`now()` })
-      .where(
-        returnedPluggyIds.length === 0
-          ? belongsToConnection
-          : and(
-              belongsToConnection,
-              notInArray(investments.pluggyInvestmentId, [...returnedPluggyIds]),
-            ),
-      )
-      .returning({ id: investments.id });
-  }
-
   private async saveSnapshots(rows: readonly SnapshotRow[], date: string): Promise<void> {
     if (rows.length === 0) return;
     await this.db
@@ -138,11 +139,6 @@ export class InvestmentsRepository {
         },
       });
   }
-}
-
-export interface FundedPosition {
-  readonly pluggyInvestmentId: string;
-  readonly lastSnapshotDate: string | null;
 }
 
 interface SnapshotRow {

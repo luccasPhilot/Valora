@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNotNull, sql } from 'drizzle-orm';
 
 import type { DbExecutor } from '../../db/database.js';
 import { connections, investments, investmentSnapshots } from '../../db/schema.js';
@@ -41,7 +41,9 @@ type ManualPositionValue = Pick<ManualInvestmentRecord, 'id' | 'balanceCents' | 
 export interface HeldConnection {
   readonly connectionId: string;
   readonly institutionName: string;
-  /** `AAAA-MM-DD`. */
+  /** Quantas posições do banco estão com o valor mantido. */
+  readonly positionsCount: number;
+  /** O dia mais antigo entre as posições mantidas, `AAAA-MM-DD`. */
   readonly valuesDate: string;
 }
 
@@ -125,22 +127,19 @@ export class InvestmentsRepository {
     }));
   }
 
-  /** Bancos ativos com valores mantidos e posição com saldo. */
+  /** Bancos ativos com posições mantidas. */
   async findHeldConnections(): Promise<HeldConnection[]> {
-    const fundedPosition = this.db
-      .select({ id: investments.id })
-      .from(investments)
-      .where(and(eq(investments.connectionId, connections.id), ne(investments.balanceCents, 0)));
     return this.db
       .select({
         connectionId: connections.id,
         institutionName: connections.institutionName,
-        valuesDate: sql<string>`${connections.investmentsHeldFrom}`,
+        positionsCount: count(),
+        valuesDate: sql<string>`min(${investments.heldFrom})`,
       })
-      .from(connections)
-      .where(
-        and(connectionIsActive, isNotNull(connections.investmentsHeldFrom), exists(fundedPosition)),
-      )
+      .from(investments)
+      .innerJoin(connections, eq(connections.id, investments.connectionId))
+      .where(and(connectionIsActive, isNotNull(investments.heldFrom)))
+      .groupBy(connections.id)
       .orderBy(asc(connections.institutionName), asc(connections.id));
   }
 
@@ -153,31 +152,25 @@ export class InvestmentsRepository {
   }
 
   /**
-   * Zera as posições mantidas do banco, com a foto de `today`, e limpa a marca. Devolve `false`, sem
-   * mudar nada, se o banco não tem valores mantidos. A conexão é gravada primeiro: se uma
-   * sincronização estiver no meio, esta espera e confere a marca de novo.
+   * Zera só as posições mantidas do banco, com a foto de `today`. Devolve `false`, sem mudar nada, se
+   * não há nenhuma. A conexão é travada primeiro: se uma sincronização estiver no meio, esta espera e
+   * lê as marcas depois dela.
    */
   async redeemHeld(connectionId: string, today: string): Promise<boolean> {
     return this.db.transaction(async (tx) => {
-      const released = await tx
-        .update(connections)
-        .set({ investmentsHeldFrom: null, updatedAt: sql`now()` })
-        .where(
-          and(
-            eq(connections.id, connectionId),
-            connectionIsActive,
-            isNotNull(connections.investmentsHeldFrom),
-          ),
-        )
-        .returning({ id: connections.id });
-      if (released.length === 0) return false;
+      const locked = await tx
+        .select({ id: connections.id })
+        .from(connections)
+        .where(and(eq(connections.id, connectionId), connectionIsActive))
+        .for('update');
+      if (locked.length === 0) return false;
       const redeemed = await tx
         .update(investments)
-        .set({ balanceCents: 0, updatedAt: sql`now()` })
-        .where(and(eq(investments.connectionId, connectionId), ne(investments.balanceCents, 0)))
+        .set({ balanceCents: 0, heldFrom: null, updatedAt: sql`now()` })
+        .where(and(eq(investments.connectionId, connectionId), isNotNull(investments.heldFrom)))
         .returning({ id: investments.id });
       await this.saveZeroSnapshots(tx, redeemed, today);
-      return true;
+      return redeemed.length > 0;
     });
   }
 

@@ -141,6 +141,13 @@
       "when": 1798544460791,
       "tag": "0019_add_investment_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798600054401,
+      "tag": "0020_hold_investments_per_position",
+      "breakpoints": true
     }
   ]
 }

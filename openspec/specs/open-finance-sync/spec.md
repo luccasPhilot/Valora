@@ -122,9 +122,18 @@ Cada transação gravada MUST ter `description_normalized`: a descrição em mai
 - **THEN** `description_normalized` é `FARMACIA SAO JOAO`
 
 ### Requirement: Investimentos e foto diária
-A sincronização MUST gravar ou atualizar cada investimento pelo `pluggy_investment_id`, com a posição em centavos, o `type` e o `subtype` (nulo quando o Pluggy não manda) e os campos de rentabilidade que vierem: valor aplicado (nulo quando vem zero ou ausente), valor bruto, IR e IOF em centavos, indexador, percentual do indexador, taxa fixa ao ano, rentabilidade de 12 meses, data da compra, vencimento, emissor e se o título paga juros periódicos. Um campo de rentabilidade ausente ou em formato inesperado MUST virar nulo e MUST NOT fazer o banco falhar. A sincronização MUST gravar a foto do dia em `investment_snapshots` de cada investimento que veio na resposta, com a posição, o valor aplicado, o valor bruto e o preço unitário, inclusive os que vêm com saldo zero (como os de `status = TOTAL_WITHDRAWAL`), exceto as posições mantidas descritas abaixo. Todo investimento do banco que **não veio** na resposta e tem posição diferente de zero MUST passar a ter posição `0`, com a foto do dia `0`, **somente** quando a resposta traz ao menos um investimento com saldo e a coleta de investimentos do item foi completa: `status = UPDATED` e `executionStatus = SUCCESS`, ou `executionStatus = PARTIAL_SUCCESS` com `statusDetail.investments.isUpdated = true`. Em qualquer outro caso (coleta parcial, atualização em andamento, `executionStatus` ausente ou desconhecido), a sincronização MUST NOT zerar investimentos ausentes nem gravar foto para eles. Um banco com erro MUST NOT ter investimentos alterados.
+A sincronização MUST gravar ou atualizar cada investimento pelo `pluggy_investment_id`, com a posição em centavos, o `type` e o `subtype` (nulo quando o Pluggy não manda) e os campos de rentabilidade que vierem: valor aplicado (nulo quando vem zero ou ausente), valor bruto, IR e IOF em centavos, indexador, percentual do indexador, taxa fixa ao ano, rentabilidade de 12 meses, data da compra, vencimento, emissor e se o título paga juros periódicos. Um campo de rentabilidade ausente ou em formato inesperado MUST virar nulo e MUST NOT fazer o banco falhar. A sincronização MUST gravar a foto do dia em `investment_snapshots` de cada investimento que veio na resposta, com a posição, o valor aplicado, o valor bruto e o preço unitário, inclusive os que vêm com saldo zero (como os de `status = TOTAL_WITHDRAWAL`), exceto as posições mantidas descritas abaixo. Um banco com erro MUST NOT ter investimentos alterados.
 
-Quando o banco tem posições com saldo e a resposta não traz **nenhum investimento com saldo** (só saldos zero, em qualquer estado da coleta, ou lista vazia numa coleta completa), a sincronização MUST manter essas posições como estavam, inclusive o `raw`, MUST NOT gravar foto do dia para elas e MUST marcar a conexão com o dia dos valores mantidos: a foto mais recente dessas posições. Se a conexão já está marcada, a data MUST continuar a mesma. Uma resposta com ao menos um investimento com saldo MUST limpar a marca.
+Uma posição que tinha saldo **sumiu** quando vem com saldo zero, em qualquer estado da coleta, ou quando não vem e a coleta de investimentos do item foi completa: `status = UPDATED` e `executionStatus = SUCCESS`, ou `executionStatus = PARTIAL_SUCCESS` com `statusDetail.investments.isUpdated = true`. Em qualquer outro caso (coleta parcial, atualização em andamento, `executionStatus` ausente ou desconhecido), a posição que não veio MUST NOT ser alterada, marcada nem ganhar foto.
+
+A decisão MUST ser tomada por posição, e uma posição nova na resposta MUST NOT influenciar as que já existiam:
+
+- Entre as posições com saldo e ainda não mantidas, se **ao menos uma** volta com saldo, as que sumiram MUST passar a `0`, com a foto do dia `0`.
+- Se **nenhuma** delas volta com saldo, as que sumiram MUST ser mantidas: ficam como estavam, inclusive o `raw`, sem foto do dia, e `held_from` recebe o dia da última foto de cada uma.
+- Uma posição já mantida que some de novo MUST continuar como está, sem foto do dia e com a mesma data.
+- Uma posição que vem com saldo MUST ser gravada com a foto do dia e MUST ter a marca limpa.
+
+Uma posição nova (id ainda não gravado) com saldo e com o mesmo tipo, subtipo, nome, data da compra e vencimento de uma mantida (datas ausentes nas duas contam como iguais) MUST ser tratada como a mesma posição com outro id: a mantida passa a `0`, com a foto do dia `0` e a marca limpa. Isso MUST acontecer só quando a quantidade de posições com essa combinação é igual dos dois lados; senão, as mantidas MUST continuar mantidas.
 
 #### Scenario: Investimento existente
 - **WHEN** um investimento já gravado volta com outra posição
@@ -147,40 +156,60 @@ Quando o banco tem posições com saldo e a resposta não traz **nenhum investim
 - **THEN** o percentual do indexador fica nulo, a posição e a foto são gravadas e o banco termina com sucesso
 
 #### Scenario: Resgate total informado pelo Pluggy
-- **WHEN** um CDB de `50000` centavos volta na resposta com `status = TOTAL_WITHDRAWAL` e saldo zero, e outro investimento do banco vem com saldo
+- **WHEN** um CDB de `50000` centavos volta na resposta com `status = TOTAL_WITHDRAWAL` e saldo zero, e outro investimento que o banco já tinha vem com saldo
 - **THEN** a posição passa a `0` e a foto do dia guarda `0`, qualquer que seja o estado da coleta
 
 #### Scenario: Investimento que sumiu
-- **WHEN** a coleta foi completa e um CDB de `50000` centavos já gravado não vem mais na resposta do banco, que traz outro investimento com saldo
-- **THEN** a posição passa a `0` e a foto do dia guarda posição e bruto `0`, sem valor aplicado nem preço unitário
+- **WHEN** a coleta foi completa e um CDB de `50000` centavos já gravado não vem mais na resposta do banco, que traz com saldo outro investimento que ele já tinha
+- **THEN** a posição passa a `0` e a foto do dia guarda `0`
 
 #### Scenario: Lista vazia
 - **WHEN** a coleta foi completa e o banco devolve zero investimentos, mas há três gravados com saldo
-- **THEN** os três continuam com a posição anterior, nenhuma foto do dia é gravada para eles e a conexão fica marcada com o dia da última foto
+- **THEN** os três continuam com a posição anterior, nenhuma foto do dia é gravada para eles e cada um fica com `held_from` no dia da última foto
 
 #### Scenario: Lista vazia em dias seguidos
-- **WHEN** a conexão foi marcada com `2026-12-19` e a lista vem vazia de novo no dia seguinte
-- **THEN** as posições continuam iguais e a marca continua `2026-12-19`
+- **WHEN** as posições estão mantidas desde `2026-12-19` e a lista vem vazia de novo no dia seguinte
+- **THEN** elas continuam iguais e `held_from` continua `2026-12-19`
 
 #### Scenario: Lista vazia sem posições com saldo
 - **WHEN** a coleta foi completa, a lista vem vazia e todas as posições gravadas do banco já estão em `0`
-- **THEN** nada muda e a conexão não é marcada
+- **THEN** nada muda e nenhuma posição é marcada
 
 #### Scenario: Banco volta a mandar os investimentos
-- **WHEN** uma conexão marcada recebe uma resposta com os mesmos investimentos
-- **THEN** as posições e as fotos do dia guardam os valores novos e a marca é limpa
+- **WHEN** um banco com posições mantidas manda todas elas com saldo
+- **THEN** as posições e as fotos do dia guardam os valores novos e a marca delas é limpa
+
+#### Scenario: Só parte das mantidas volta
+- **WHEN** 8 posições estão mantidas e 5 voltam com saldo
+- **THEN** as 5 são gravadas com a foto do dia e sem marca, e as outras 3 continuam mantidas
 
 #### Scenario: Banco volta com ids novos
-- **WHEN** uma conexão marcada tem três posições e a coleta completa traz três investimentos com outros ids
-- **THEN** as três novas são gravadas, as três antigas passam a `0` com a foto do dia `0` e a marca é limpa
+- **WHEN** um banco com três posições mantidas traz três investimentos com outros ids e o mesmo tipo, subtipo, nome, data da compra e vencimento
+- **THEN** as três novas são gravadas e as três antigas passam a `0`, com a foto do dia `0` e sem marca
+
+#### Scenario: Título novo com o mesmo nome
+- **WHEN** um CDB mantido foi comprado em 07/12 e chega um CDB novo com o mesmo nome, comprado em 22/12
+- **THEN** o novo é gravado e o antigo continua mantido
+
+#### Scenario: Quantidades diferentes
+- **WHEN** dois CDBs mantidos têm a mesma combinação e chega só um novo com ela
+- **THEN** o novo é gravado e os dois antigos continuam mantidos
 
 #### Scenario: Todas as posições resgatadas de uma vez
 - **WHEN** o banco tem 8 posições com saldo e 42 zeradas, e as 50 vêm com `status = TOTAL_WITHDRAWAL` e saldo zero
-- **THEN** as 8 continuam com a posição anterior e sem foto do dia, as 42 ganham a foto `0` e a conexão fica marcada com o dia da última foto das 8
+- **THEN** as 8 continuam com a posição anterior, sem foto do dia e com `held_from` no dia da última foto, e as 42 ganham a foto `0`
+
+#### Scenario: Todas zeradas e uma posição nova
+- **WHEN** o banco tem 8 posições com saldo, as 8 vêm com saldo zero e um CDB novo vem com saldo
+- **THEN** o CDB novo é gravado com a foto do dia e as 8 ficam mantidas, sem foto do dia
+
+#### Scenario: Posição nova no dia seguinte
+- **WHEN** 8 posições estão mantidas e o CDB novo da véspera vem de novo com saldo
+- **THEN** o CDB novo é atualizado e as 8 continuam mantidas, com a mesma data
 
 #### Scenario: Banco que já estava zerado
 - **WHEN** todas as posições do banco já estão em `0` e vêm de novo com `TOTAL_WITHDRAWAL`
-- **THEN** elas ganham a foto `0` e a conexão não é marcada
+- **THEN** elas ganham a foto `0` e nenhuma é marcada
 
 #### Scenario: Coleta parcial
 - **WHEN** o item vem com `executionStatus = PARTIAL_SUCCESS` e `statusDetail.investments.isUpdated = false`, e um CDB de `50000` centavos já gravado não vem na resposta

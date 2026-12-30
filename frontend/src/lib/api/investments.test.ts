@@ -45,7 +45,9 @@ const FULL_RESPONSE = {
     ipca: { twelveMonthsPercent: 4.83, month: '2026-11' },
   },
   groups: [{ type: 'FIXED_INCOME', totalCents: 990000, percent: 100, items: [CDB] }],
-  heldConnections: [],
+  heldConnections: [
+    { connectionId: ID, institutionName: 'Inter', positionsCount: 8, valuesDate: '2026-12-25' },
+  ],
 };
 const SAVED = {
   id: ID,
